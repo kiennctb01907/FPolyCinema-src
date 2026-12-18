@@ -1,0 +1,157 @@
+@model MovieDetailVm
+@* Chi tiết phim C2: phần đầu có ảnh nền; cột trái poster rộng 280px; cột phải tên phim và nhãn tuổi kèm câu giải thích, chip cảnh báo nội dung,
+   lưới thông tin (thời lượng, khởi chiếu, thể loại, ngôn ngữ, nhà phát hành, số giấy phép), mô tả tối đa 65 ký tự mỗi dòng. Bên dưới là lịch chiếu 7 ngày
+   và khối đánh giá (UI C2-11, C2-12).
+   Phase 9 (UI C2-13..16): ảnh nền là BackdropUrl khi có (không có thì poster làm mờ), tagline in nghiêng dưới tên, chip điểm kèm nhãn chữ,
+   thời lượng "2 giờ 3 phút", ô "Chiếu sớm", thẻ đếm ngược của phim sắp chiếu, trailer YouTube mở trong hộp thoại, mục "Diễn viên và đoàn làm phim". *@
+@{
+    var m = Model.Movie;
+    ViewData["Title"] = m.Title;
+}
+<section class="movie-hero" aria-labelledby="movie-title">
+    @if (!string.IsNullOrEmpty(m.BackdropUrl))
+    {
+        <img class="movie-hero-bg is-backdrop" src="@m.BackdropUrl" alt="" width="1600" height="900" onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" />
+    }
+    else
+    {
+        <img class="movie-hero-bg" src="@(m.PosterUrl ?? "/img/placeholder-poster.svg")" alt="" width="1200" height="480" onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" />
+    }
+    <div class="movie-hero-inner">
+        <div class="movie-hero-poster">
+            <img src="@(m.PosterUrl ?? "/img/placeholder-poster.svg")" alt="Poster phim @m.Title" width="280" height="420" onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" />
+        </div>
+        <div class="movie-hero-info">
+            <nav aria-label="Đường dẫn"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="/">Trang chủ</a></li><li class="breadcrumb-item"><a href="/movies">Phim</a></li><li class="breadcrumb-item active" aria-current="page">@m.Title</li></ol></nav>
+            <h1 id="movie-title" class="movie-title">@m.Title</h1>
+            @if (!string.IsNullOrEmpty(m.Tagline))
+            {
+                <p class="movie-tagline">@m.Tagline</p>
+            }
+            @if (!string.IsNullOrEmpty(m.OriginalTitle))
+            {
+                <p class="text-muted mb-2">@m.OriginalTitle</p>
+            }
+            <partial name="_AgeBadge" model="@(new AgeBadgeVm(m.AgeRating, true, true))" />
+            @if (Model.Reviews.Summary.Count > 0)
+            {
+                <p class="mt-2 mb-0"><a class="score-chip score-chip-inline" href="#danh-gia"><i class="bi bi-star-fill" aria-hidden="true"></i>@ReviewRules.FormatScore(Model.Reviews.Summary.Average)@if (Model.RatingLabel != null) {<span class="score-chip-label">@Model.RatingLabel</span>}<span class="score-chip-count">· @Fmt.Number(Model.Reviews.Summary.Count) đánh giá</span></a></p>
+            }
+            @if (Model.Warnings.Count > 0)
+            {
+                <ul class="warning-chips" aria-label="Cảnh báo nội dung">
+                    @foreach (var w in Model.Warnings)
+                    {
+                        <li><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>@w</li>
+                    }
+                </ul>
+            }
+            <dl class="movie-facts">
+                <div><dt>Thời lượng</dt><dd>@MovieDisplayRules.Duration(m.DurationMinutes)</dd></div>
+                <div><dt>Khởi chiếu</dt><dd>@Fmt.Date(m.ReleaseDate)</dd></div>
+                @if (Model.EarlyShowDate is DateTime early)
+                {
+                    <div><dt>Chiếu sớm</dt><dd>@Fmt.Date(early)</dd></div>
+                }
+                <div><dt>Thể loại</dt><dd>@string.Join(", ", Model.Genres)</dd></div>
+                <div><dt>Ngôn ngữ</dt><dd>@string.Join(", ", Model.Languages)</dd></div>
+                <div><dt>Nhà phát hành</dt><dd>@(Model.DistributorName ?? "–")</dd></div>
+                <div><dt>Số giấy phép</dt><dd>@(m.ClassificationLicenseNo ?? "–")</dd></div>
+            </dl>
+            @if (Model.CountdownTarget is DateTime target)
+            {
+                <div class="countdown-card" data-release-countdown="@target.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)" role="timer" aria-live="off">
+                    <i class="bi bi-hourglass-split countdown-icon" aria-hidden="true"></i>
+                    <div>
+                        <p class="countdown-title mb-0">@(Model.CountdownToEarlyShow ? "Đếm ngược đến suất chiếu sớm" : "Đếm ngược đến khởi chiếu")</p>
+                        <p class="countdown-date mb-0">@MovieDisplayRules.LongDate(target)@(Model.CountdownToEarlyShow ? " · " + Fmt.Time(target) : null)</p>
+                    </div>
+                    <dl class="countdown-cells">
+                        <div><dd data-cd="d">–</dd><dt>Ngày</dt></div>
+                        <div><dd data-cd="h">–</dd><dt>Giờ</dt></div>
+                        <div><dd data-cd="m">–</dd><dt>Phút</dt></div>
+                    </dl>
+                </div>
+            }
+            @if (!string.IsNullOrEmpty(m.Description))
+            {
+                <p class="movie-desc">@m.Description</p>
+            }
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-primary" href="#lich-chieu"><i class="bi bi-ticket-perforated" aria-hidden="true"></i>Đặt vé</a>
+                @if (Model.TrailerEmbedUrl != null)
+                {
+                    <button type="button" class="btn btn-ghost" data-trailer="@Model.TrailerEmbedUrl" data-trailer-title="Trailer @m.Title"><i class="bi bi-play-circle" aria-hidden="true"></i>Xem trailer</button>
+                }
+                else if (!string.IsNullOrEmpty(m.TrailerUrl))
+                {
+                    <a class="btn btn-ghost" href="@m.TrailerUrl" target="_blank" rel="noopener"><i class="bi bi-play-circle" aria-hidden="true"></i>Xem trailer</a>
+                }
+                @* SPEC 3.15-11, UI C2-10: nhắc khi phim sắp chiếu mở bán *@
+                @if (Model.ComingSoon && !Model.LoggedIn)
+                {
+                    <a class="btn btn-secondary" href="/Login/Login?returnUrl=%2Fmovies%2F@(m.Id)"><i class="bi bi-bell" aria-hidden="true"></i>Nhắc tôi</a>
+                }
+                else if (Model.ComingSoon && Model.IsCustomer)
+                {
+                    <button type="button" class="btn btn-secondary" data-remind-url="/movies/@m.Id/remind" data-reminded="@(Model.Reminded ? "1" : "0")" aria-pressed="@(Model.Reminded ? "true" : "false")">
+                        <i class="bi @(Model.Reminded ? "bi-bell-fill" : "bi-bell")" aria-hidden="true"></i><span data-remind-label>@(Model.Reminded ? "Đã bật nhắc" : "Nhắc tôi")</span>
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+</section>
+
+@if (Model.Cast.Count > 0)
+{
+    <section class="site-section" aria-labelledby="cast-title">
+        <h2 id="cast-title" class="h4">Diễn viên và đoàn làm phim</h2>
+        <div class="h-scroller" data-scroller>
+            <button type="button" class="h-scroller-btn is-prev" data-scroll="-1" aria-label="Xem người trước" hidden><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+            <ul class="cast-strip" data-scroller-track>
+                @foreach (var p in Model.Cast)
+                {
+                    <li>
+                        <a class="cast-card" href="/people/@p.Slug">
+                            <img src="@(p.PhotoUrl ?? "/img/placeholder-poster.svg")" alt="" width="96" height="96" loading="lazy" onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" />
+                            <span class="cast-name">@p.Name</span>
+                            <span class="cast-role">@(p.Role == PersonRole.Director ? "Đạo diễn" : p.CharacterName ?? "Diễn viên")</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+            <button type="button" class="h-scroller-btn is-next" data-scroll="1" aria-label="Xem người sau" hidden><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+        </div>
+    </section>
+}
+
+<section class="site-section" id="lich-chieu" aria-labelledby="schedule-title">
+    <h2 id="schedule-title">Lịch chiếu</h2>
+    <partial name="_ScheduleFilter" model="Model.Filter" />
+    <partial name="_Schedule" model="Model.Groups" />
+</section>
+
+<partial name="_Reviews" model="Model.Reviews" />
+
+@if (Model.TrailerEmbedUrl != null)
+{
+    @* Hộp thoại trailer (UI C2-14): 16:9 rộng tối đa 960px, đóng bằng nút hoặc Esc; iframe gắn khi mở và gỡ khi đóng để dừng phát *@
+    <div class="modal fade" id="trailer-modal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="trailer-modal-title">
+        <div class="modal-dialog modal-dialog-centered trailer-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="trailer-modal-title">Trailer @m.Title</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body p-0">
+                    <div class="trailer-frame"><iframe title="Trailer @m.Title" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen data-trailer-frame></iframe></div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script src="~/js/pages/movie.js" asp-append-version="true"></script>
+}

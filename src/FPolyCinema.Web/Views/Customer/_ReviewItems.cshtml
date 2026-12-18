@@ -1,0 +1,24 @@
+@model ReviewItemsVm
+@* Các mục nhận xét đang hiện (UI C2-11): tên rút gọn, hàng sao, ngày, badge "Đã xem tại rạp", chữ "đã sửa"; mục cuối là nút "Xem thêm" khi còn nữa. *@
+@foreach (var row in Model.Items)
+{
+    var r = row.Review;
+    <li class="review-item">
+        <div class="review-item-head">
+            <strong class="review-item-name">@ReviewRules.ShortName(row.CustomerName)</strong>
+            <partial name="_Stars" model="@((decimal)r.Rating)" />
+            <span class="status-badge tone-success"><i class="bi bi-patch-check" aria-hidden="true"></i>Đã xem tại rạp</span>
+        </div>
+        <p class="review-item-meta"><time datetime="@r.CreatedAt.ToString("yyyy-MM-dd")">@Fmt.Date(r.CreatedAt)</time>@if (r.UpdatedAt != null) { <span> · đã sửa</span> }</p>
+        @if (!string.IsNullOrEmpty(r.Content))
+        {
+            <p class="review-item-text">@r.Content</p>
+        }
+    </li>
+}
+@if (Model.HasMore)
+{
+    <li class="review-more">
+        <button type="button" class="btn btn-secondary" data-review-more="/movies/@Model.MovieId/reviews?offset=@Model.NextOffset"><i class="bi bi-chevron-down" aria-hidden="true"></i>Xem thêm</button>
+    </li>
+}

@@ -1,0 +1,35 @@
+@model AuditLogVm
+@* A13. Nhật ký thao tác (SPEC 3.15-08): chỉ đọc, mới nhất trước; lọc khoảng ngày, hành động, người thực hiện, loại đối tượng; xuất CSV. *@
+@{
+    Layout = "_LayoutAdmin";
+    ViewData["Title"] = "Nhật ký thao tác";
+    ViewData["Crumbs"] = new List<Crumb> { new("Cấu hình"), new("Nhật ký thao tác") };
+    var exportUrl = Model.ExportUrl;
+    var header = new PageHeaderVm
+    {
+        Title = "Nhật ký thao tác",
+        Description = $"Từ {Fmt.Date(Model.Range.From)} đến {Fmt.Date(Model.Range.To)}. Ghi lại các thao tác nhạy cảm: khóa tài khoản, sửa giá, hủy hóa đơn, voucher, xem hồ sơ khách. Không sửa hay xóa được.",
+        Crumbs = new() { new("Cấu hình"), new("Nhật ký thao tác") },
+        Actions = @<a class="btn btn-secondary" href="@exportUrl"><i class="bi bi-filetype-csv" aria-hidden="true"></i>Xuất CSV</a>,
+    };
+    var filter = new FilterBarVm
+    {
+        ShowDateRange = true, DateFrom = Model.Range.From.ToString("yyyy-MM-dd"), DateTo = Model.Range.To.ToString("yyyy-MM-dd"),
+        SearchValue = Model.Query, SearchLabel = "Tìm trong chi tiết", SearchPlaceholder = "Ví dụ: mã hóa đơn, mã voucher, email",
+        Selects = new()
+        {
+            new FilterSelect("action", "Hành động", FPolyCinema.Web.Domain.Constants.AuditAction.All.Select(a => (a, AuditText.Action(a).Label)).ToList(), Model.Action, "Mọi hành động"),
+            new FilterSelect("userId", "Người thực hiện", Model.Actors.Select(a => (a.Id.ToString(), a.Name)).ToList(), Model.UserId?.ToString(), "Mọi người"),
+            new FilterSelect("entityType", "Đối tượng", Model.EntityTypes.Select(t => (t, AuditText.Entity(t))).ToList(), Model.EntityType, "Mọi đối tượng"),
+        },
+        HasFilter = Model.HasFilter, ClearUrl = "/admin/audit-log",
+    };
+}
+<partial name="_PageHeader" model="header" />
+<partial name="_FilterBar" model="filter" />
+<div data-region data-url="@QueryUrl.Current(Context.Request)">
+    <partial name="_TableSkeleton" model="@("audit")" />
+    <div data-region-content>
+        <partial name="_Table" model="Model" />
+    </div>
+</div>

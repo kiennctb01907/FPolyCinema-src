@@ -1,0 +1,475 @@
+@model MyAttendanceVm
+@* Chấm công của chính nhân viên /pos/attendance (UI P9, SPEC 3.17-06..09): vào ca, ra ca; ca hôm nay, lịch 14 ngày tới, các lượt trong tháng.
+   Đang giữ ca két thì không ra ca được. Bảng công (UI P9-06..08, SPEC 3.21): xem tháng trước, giờ tính công, đề nghị sửa giờ, xác nhận bảng công tháng đã qua. *@
+@{
+    Layout = "_LayoutPos";
+    ViewData["Title"] = "Chấm công";
+    var d = Model.Data;
+    var open = d.Open;
+    var openTimes = open == null ? null : AttendanceService.Effective(open);
+    var today = d.Today.FirstOrDefault(l => l.Shift != null && l.Attendance == null) ?? d.Today.FirstOrDefault();
+    var face = Model.Face.Enrollment;
+    var month = d.MonthStart;
+    var pendingIds = d.Corrections.Where(c => c.Status == AttendanceCorrectionStatus.Pending)
+        .Select(c => c.AttendanceId ?? -(c.WorkShiftId ?? 0)).ToHashSet();
+    var ts = d.Timesheet;
+    var overtime = Model.Overtime.ToDictionary(o => o.Shift.Id);
+    bool active = open != null && !d.OpenIsStale;
+    bool noDevice = Model.Device == null;
+    var onBreak = active ? d.OpenBreak : null;
+}
+<div class="pos-scroll">
+    <partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Chấm công", Description = $"{d.CinemaName} · {Fmt.WeekdayDate(Model.Now)}", Crumbs = new() { new Crumb("Chấm công") } })" />
+    <div class="row g-4">
+        <div class="col-12 col-xl-5">
+            <section class="card-ui card-ui-body clock-card" aria-labelledby="att-now">
+                <h2 class="card-ui-title" id="att-now">Hôm nay</h2>
+                <p class="clock-time num" data-clock="seconds" data-server-now="@Model.Now.ToString("yyyy-MM-ddTHH:mm:ss")">@Fmt.Time(Model.Now)</p>
+                @if (d.Today.Any(l => l.Shift != null))
+                {
+                    <ul class="ops-list mb-3">
+                        @foreach (var l in d.Today.Where(l => l.Shift != null))
+                        {
+                            <li>
+                                <span class="ops-main"><partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.Positions, l.Shift!.Position))" />
+                                    <span class="num">@Fmt.Time(l.Shift.StartAt) – @Fmt.Time(l.Shift.EndAt)</span></span>
+                                <partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.Attendance, l.Verdict.State))" />
+                            </li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <p class="text-muted">Hôm nay bạn không có ca được phân. Vào ca lúc này sẽ được ghi là ngoài lịch để quản lý xem lại.</p>
+                }
+                @{
+                    // Nơi chấm (SPEC 3.17-21, 3.25-04): máy của rạp, hoặc điện thoại đã duyệt khi rạp bật chấm trên điện thoại (gửi kèm vị trí)
+                    var ph = Model.Phone;
+                    bool phoneHere = noDevice && ph.CanPunch;
+                    bool canHere = !noDevice || phoneHere;
+                    string? geo = phoneHere ? "1" : null;
+                    bool faceOnPhone = face != null && phoneHere && !Model.Face.ConsentOutdated;
+                }
+                @if (noDevice && !phoneHere)
+                {
+                    <p class="alert-ui tone-warning" id="att-device"><i class="bi bi-pc-display" aria-hidden="true"></i>
+                        <span>@KioskService.SelfClockMessage Nhờ quản lý rạp đăng ký máy này ở trang Chấm công khuôn mặt@(ph.CinemaEnabled ? ", hoặc đăng ký điện thoại của bạn ở khối Điện thoại chấm công" : null).</span></p>
+                }
+                else if (phoneHere)
+                {
+                    <p class="small text-muted" id="att-phone-here"><i class="bi bi-phone" aria-hidden="true"></i> Đang chấm trên điện thoại <strong>@ph.ThisBrowser!.Name</strong>.
+                        Mỗi lần bấm, trang xin vị trí: cần ở trong bán kính @Model.Rules.MobilePunchRadiusMeters m quanh rạp, sai số không quá @Model.Rules.MobilePunchMaxAccuracyMeters m.</p>
+                }
+                else
+                {
+                    <p class="small text-muted">Đang chấm trên máy <strong>@Model.Device!.Name</strong> của rạp.</p>
+                }
+                @if (face != null)
+                {
+                    @if (open != null && onBreak == null) { <p>Đang trong ca từ <strong class="num">@Fmt.DateTime(openTimes!.In)</strong>.</p> }
+                    if (faceOnPhone)
+                    {
+                        @* Người đã đăng ký khuôn mặt chấm trên điện thoại: thử thách sự sống và so 1:1 như máy chấm công (SPEC 3.25-05, UI P9-11) *@
+                        <div class="face-mobile" data-kiosk="mobile" data-photo-max-kb="@Model.Rules.FacePhotoMaxKb">
+                            <div class="kiosk-body" data-mobile-start>
+                                <button type="button" class="btn @(active ? "btn-secondary" : "btn-primary") btn-xl w-100" data-mobile-face data-name="@(active ? "Ra ca bằng khuôn mặt" : "Vào ca bằng khuôn mặt")"
+                                        disabled="@(active && d.CashShift != null)">
+                                    <i class="bi @(active ? "bi-box-arrow-right" : "bi-box-arrow-in-right")" aria-hidden="true"></i>@(active ? "Ra ca" : "Vào ca") bằng khuôn mặt</button>
+                                <p class="small text-muted mb-0" data-geo-status hidden></p>
+                                @if (active && d.CashShift != null)
+                                {
+                                    <p class="small text-muted mb-0">Bạn đang giữ ca két ở máy @d.CashShift.TerminalCode. <a href="/pos/close-shift">Đóng ca két</a> trước khi ra ca.</p>
+                                }
+                            </div>
+                            <section class="kiosk-body" data-kiosk-camera hidden aria-label="Chấm công bằng khuôn mặt">
+                                <p class="fw-semibold mb-0" data-face-who></p>
+                                <partial name="~/Views/Kiosk/_Camera.cshtml" />
+                                <button type="button" class="btn btn-secondary" data-face-cancel><i class="bi bi-x-lg" aria-hidden="true"></i>Hủy</button>
+                            </section>
+                            <section class="gate-result kiosk-result" data-kiosk-result hidden aria-live="assertive" aria-atomic="true">
+                                <i class="bi kiosk-result-icon" data-result-icon aria-hidden="true"></i>
+                                <p class="kiosk-result-title" data-result-title></p>
+                                <p class="kiosk-result-sub" data-result-sub></p>
+                                <ul class="kiosk-result-reasons" data-result-reasons></ul>
+                                <div class="kiosk-actions">
+                                    <button type="button" class="btn btn-secondary" data-result-retry hidden><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Thử lại</button>
+                                    <button type="button" class="btn btn-secondary" data-result-submit hidden><i class="bi bi-send" aria-hidden="true"></i>Gửi quản lý duyệt</button>
+                                    <button type="button" class="btn btn-ghost" data-result-back><i class="bi bi-arrow-left" aria-hidden="true"></i>Xong</button>
+                                </div>
+                            </section>
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="alert-ui tone-info mb-0" id="att-face"><i class="bi bi-person-bounding-box" aria-hidden="true"></i> Bạn chấm công tại máy chấm công của rạp (vào ca, ra ca bằng khuôn mặt)@(phoneHere ? "; đồng ý nội dung mới ở khối Chấm công bằng khuôn mặt thì chấm được trên điện thoại này" : null).</p>
+                    }
+                }
+                else
+                {
+                    @* Lượt quá AttendanceStaleHours giờ là quên ra ca: lần bấm tiếp theo là Vào ca (SPEC 3.17-20).
+                       Chỉ tự bấm được trên máy của rạp đã đăng ký (SPEC 3.17-21, UI P9-05) hoặc điện thoại đã duyệt (SPEC 3.25-04, UI P9-11). *@
+                    if (open != null && d.OpenIsStale)
+                    {
+                        <p class="text-danger-fg" id="att-missed">Bạn quên ra ca từ <strong class="num">@Fmt.DateTime(openTimes!.In)</strong>. Lượt đó chưa tính công;
+                            khi bạn bấm Vào ca, lượt cũ chuyển cho quản lý ca điền giờ ra đúng.</p>
+                    }
+                    else if (active && onBreak == null)
+                    {
+                        <p>Đang trong ca từ <strong class="num">@Fmt.DateTime(openTimes!.In)</strong>.</p>
+                    }
+                    @if (!active)
+                    {
+                        <form asp-antiforgery="true" method="post" action="/pos/attendance/clock-in" data-api-form data-geo="@geo">
+                            <button type="submit" class="btn btn-primary btn-xl w-100" disabled="@(!canHere)" aria-describedby="@(canHere ? null : "att-device")"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>Vào ca</button>
+                            <partial name="_GeoStatus" />
+                        </form>
+                    }
+                    else
+                    {
+                        @if (d.CashShift != null)
+                        {
+                            <p class="small text-muted" id="att-cash">Bạn đang giữ ca két ở máy @d.CashShift.TerminalCode. <a href="/pos/close-shift">Đóng ca két</a> trước khi ra ca.</p>
+                        }
+                        <div class="clock-actions">
+                            <form asp-antiforgery="true" method="post" action="/pos/attendance/clock-out" data-api-form data-geo="@geo">
+                                <button type="submit" class="btn btn-secondary btn-xl w-100" disabled="@(d.CashShift != null || !canHere)"
+                                        aria-describedby="@(!canHere ? "att-device" : d.CashShift != null ? "att-cash" : null)"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Ra ca</button>
+                                <partial name="_GeoStatus" />
+                            </form>
+                            @if (onBreak == null)
+                            {
+                                <form asp-antiforgery="true" method="post" action="/pos/attendance/break/start" data-api-form data-geo="@geo">
+                                    <button type="submit" class="btn btn-ghost btn-xl w-100" disabled="@(!canHere)"><i class="bi bi-cup-hot" aria-hidden="true"></i>Bắt đầu nghỉ</button>
+                                    <partial name="_GeoStatus" />
+                                </form>
+                            }
+                        </div>
+                    }
+                }
+                @if (active)
+                {
+                    @* Nghỉ giữa giờ (SPEC 3.24-05, UI P9-10): người đã đăng ký khuôn mặt cũng bấm trên tài khoản, cùng điều kiện máy của rạp hoặc điện thoại *@
+                    if (onBreak != null)
+                    {
+                        <div class="alert-ui tone-warning mt-3" id="att-break" role="status"><i class="bi bi-cup-hot" aria-hidden="true"></i>
+                            <span>Đang nghỉ giữa giờ từ <strong class="num">@Fmt.Time(onBreak.StartAt)</strong>. Mở ca két, soát vé, cập nhật đơn bếp cần bấm Quay lại làm trước.</span></div>
+                        <form asp-antiforgery="true" method="post" action="/pos/attendance/break/end" data-api-form data-geo="@geo">
+                            <button type="submit" class="btn btn-primary btn-xl w-100" disabled="@(!canHere)" aria-describedby="@(canHere ? null : "att-device")"><i class="bi bi-arrow-return-left" aria-hidden="true"></i>Quay lại làm</button>
+                            <partial name="_GeoStatus" />
+                        </form>
+                    }
+                    else if (face != null)
+                    {
+                        <form asp-antiforgery="true" method="post" action="/pos/attendance/break/start" data-api-form data-geo="@geo" class="mt-3">
+                            <button type="submit" class="btn btn-ghost btn-xl w-100" disabled="@(!canHere)"><i class="bi bi-cup-hot" aria-hidden="true"></i>Bắt đầu nghỉ</button>
+                            <partial name="_GeoStatus" />
+                        </form>
+                    }
+                    <p class="small text-muted mt-2 mb-0">Ca từ 6 giờ cần một lần nghỉ liên tục ít nhất 30 phút (45 phút nếu làm ban đêm); giờ nghỉ vẫn tính công.</p>
+                }
+                <p class="small text-muted mt-3 mb-0">Mở ca két, cho khách vào cửa và cập nhật đơn bếp cần đang trong ca. Quên chấm công thì gửi đề nghị sửa ở bảng chấm công tháng.
+                    Cần nghỉ thì tạo đơn ở trang <a href="/pos/leave">Nghỉ phép</a>; cần đổi ca với đồng nghiệp thì vào trang <a href="/pos/shift-swaps">Đổi ca</a>.
+                    Lương tạm tính các tháng đã chốt xem ở trang <a href="/pos/payslips">Phiếu lương</a>.</p>
+            </section>
+            <section class="card-ui card-ui-body mt-4" aria-labelledby="att-face-title">
+                <h2 class="card-ui-title" id="att-face-title">Chấm công bằng khuôn mặt</h2>
+                @if (face == null)
+                {
+                    <p class="text-muted mb-0">Bạn chưa đăng ký. Đăng ký là tự nguyện: nhờ quản lý ca hoặc quản lý rạp mở trang đăng ký trên máy chấm công của rạp,
+                        bạn đọc nội dung đồng ý và tự tích đồng ý rồi nhìn camera lấy 3 mẫu. Không đăng ký thì bạn vẫn bấm Vào ca, Ra ca ở trang này, trên máy của rạp.</p>
+                }
+                else
+                {
+                    <p class="mb-2">Đã đăng ký ngày <strong class="num">@Fmt.Date(face.ConsentedAt)</strong> tại @Model.Face.CinemaName, người chứng kiến @Model.Face.WitnessName,
+                        nội dung đồng ý bản @face.ConsentVersion.</p>
+                    @if (Model.Face.ConsentOutdated)
+                    {
+                        @* Nội dung đồng ý tăng phiên bản (SPEC 3.25-06, UI P9-12): đồng ý lại, không lấy mẫu lại *@
+                        <div class="alert-ui tone-info" id="att-consent-new"><i class="bi bi-info-circle" aria-hidden="true"></i>
+                            <div>
+                                <p class="fw-semibold mb-1">Nội dung đồng ý đã cập nhật</p>
+                                <ul class="mb-2 ps-3">
+                                    @foreach (var c in FaceConsent.Changes) { <li>@c</li> }
+                                </ul>
+                                <p class="mb-2">Chưa đồng ý bản mới thì bạn vẫn chấm tại máy chấm công bằng cách chọn tên, nhưng không dùng khuôn mặt trên điện thoại và máy không tự nhận ra bạn.</p>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <a class="btn btn-secondary btn-sm" href="#att-consent-text" data-open-details="att-consent-text"><i class="bi bi-file-text" aria-hidden="true"></i>Xem nội dung</a>
+                                    <button type="button" class="btn btn-primary btn-sm" data-post="/pos/attendance/face/consent" data-confirm-title="Đồng ý nội dung mới?"
+                                            data-confirm-text="Bạn đã đọc nội dung đồng ý bản @FaceConsent.Version. Mẫu khuôn mặt giữ nguyên, không cần lấy lại."
+                                            data-confirm-ok="Đồng ý nội dung mới" data-confirm-cancel="Để sau"><i class="bi bi-check2" aria-hidden="true"></i>Đồng ý nội dung mới</button>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                    <details class="mb-3" id="att-consent-text">
+                        <summary>@(Model.Face.ConsentOutdated ? $"Xem nội dung bản mới {FaceConsent.Version}" : "Xem nội dung bạn đã đồng ý")</summary>
+                        <dl class="face-consent mt-2 mb-0">
+                            @foreach (var (title, body) in Model.Face.Consent) { <dt>@title</dt><dd>@body</dd> }
+                        </dl>
+                    </details>
+                    <button type="button" class="btn btn-secondary" data-face-confirm="/pos/attendance/face/withdraw" data-confirm-title="Rút lại đồng ý chấm công bằng khuôn mặt?"
+                            data-confirm-text="Mẫu khuôn mặt và ảnh đối chiếu của bạn bị xóa ngay, không khôi phục được. Từ giờ bạn bấm Vào ca, Ra ca trên trang này; muốn dùng lại thì đăng ký lại."
+                            data-confirm-ok="Rút lại đồng ý"><i class="bi bi-person-x" aria-hidden="true"></i>Rút lại đồng ý</button>
+                }
+            </section>
+            @{
+                var phoneCard = Model.Phone;
+                var thisPhone = phoneCard.ThisBrowser;
+            }
+            <section class="card-ui card-ui-body mt-4" aria-labelledby="att-phone-title">
+                @* Điện thoại chấm công (SPEC 3.25-02, 3.25-03, UI P9-11) *@
+                <h2 class="card-ui-title" id="att-phone-title">Điện thoại chấm công</h2>
+                @if (!phoneCard.CinemaEnabled)
+                {
+                    <p class="text-muted mb-0">Rạp của bạn chưa bật chấm công trên điện thoại.</p>
+                }
+                else if (phoneCard.IsKiosk)
+                {
+                    <p class="text-muted mb-0">Trình duyệt này là máy chấm công của rạp nên không đăng ký làm điện thoại cá nhân được.</p>
+                }
+                else if (thisPhone == null)
+                {
+                    <p class="small text-muted">Đăng ký trình duyệt này để tự chấm Vào ca, Ra ca, nghỉ giữa giờ trên điện thoại khi ở trong bán kính @Model.Rules.MobilePunchRadiusMeters m quanh rạp.
+                        Mỗi người dùng một điện thoại; quản lý rạp duyệt xong mới chấm được.</p>
+                    @if (phoneCard.Active != null)
+                    {
+                        <p class="small">Bạn đang dùng điện thoại <strong>@phoneCard.Active.Name</strong>; khi trình duyệt này được duyệt, điện thoại đó bị thu hồi.</p>
+                    }
+                    @if (phoneCard.Pending != null)
+                    {
+                        <p class="small">Yêu cầu <strong>@phoneCard.Pending.Name</strong> ở trình duyệt khác đang chờ duyệt; đăng ký ở đây thì yêu cầu đó bị hủy.</p>
+                    }
+                    <form asp-antiforgery="true" method="post" action="/pos/attendance/phone" data-api-form>
+                        <label class="form-label" for="phone-name">Tên điện thoại <span class="req" aria-hidden="true">*</span></label>
+                        <input id="phone-name" name="name" class="form-control" maxlength="60" placeholder="Ví dụ: iPhone của tôi" required />
+                        <button type="submit" class="btn btn-primary mt-3"><i class="bi bi-phone" aria-hidden="true"></i>Đăng ký điện thoại này</button>
+                    </form>
+                }
+                else
+                {
+                    <p class="d-flex flex-wrap align-items-center gap-2">
+                        @if (thisPhone.ApprovedAt == null)
+                        {
+                            <span>Điện thoại <strong>@thisPhone.Name</strong></span>
+                            <span class="status-badge tone-warning">Chờ quản lý duyệt</span>
+                        }
+                        else
+                        {
+                            <span><i class="bi bi-phone" aria-hidden="true"></i> Đang chấm trên điện thoại <strong>@thisPhone.Name</strong>.</span>
+                        }
+                    </p>
+                    <button type="button" class="btn btn-secondary" data-face-confirm="/pos/attendance/phone/remove" data-confirm-title="Gỡ điện thoại chấm công?"
+                            data-confirm-text="Trình duyệt này không chấm công được nữa. Muốn dùng lại thì đăng ký lại và chờ quản lý duyệt."
+                            data-confirm-ok="Gỡ điện thoại"><i class="bi bi-x-lg" aria-hidden="true"></i>Gỡ điện thoại</button>
+                }
+            </section>
+            @if (Model.Overtime.Count > 0)
+            {
+                <section class="card-ui card-ui-body mt-4" aria-labelledby="att-ot">
+                    <h2 class="card-ui-title" id="att-ot">Ca cần bạn đồng ý làm thêm</h2>
+                    <p class="small text-muted">Làm thêm giờ cần bạn đồng ý (BLLĐ 2019 Điều 107). Bạn trả lời được tới trước giờ bắt đầu ca; không đồng ý thì quản lý sẽ sửa ca hoặc xếp người khác.</p>
+                    <ul class="ops-list">
+                        @foreach (var o in Model.Overtime)
+                        {
+                            var s = o.Shift;
+                            <li>
+                                <span class="ops-main"><strong>@Fmt.WeekdayDate(s.StartAt)</strong> · <span class="num">@Fmt.Time(s.StartAt) – @Fmt.Time(s.EndAt)</span>
+                                    <span class="ops-sub">@StatusDisplay.Of(StatusDisplay.Positions, s.Position).Label · @o.CinemaName · <span class="num">@OvertimeConsentRules.MinutesText(s.OvertimeMinutes ?? 0)</span> làm thêm (@s.OvertimeReasons)</span>
+                                    @if (s.OvertimeConsentNote != null) { <span class="ops-sub">@s.OvertimeConsentNote</span> }</span>
+                                <span class="d-flex flex-wrap align-items-center gap-2">
+                                    <partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.OvertimeConsentStatuses, s.OvertimeConsent!))" />
+                                    @if (o.CanRespond && s.OvertimeConsent != OvertimeConsentStatus.Accepted)
+                                    {
+                                        <button type="button" class="btn btn-primary btn-sm" data-post="/pos/attendance/overtime/@s.Id?accept=true" data-confirm-title="Đồng ý làm thêm ca này?"
+                                                data-confirm-text="Ca @Fmt.WeekdayDate(s.StartAt) @Fmt.Time(s.StartAt) – @Fmt.Time(s.EndAt) có @OvertimeConsentRules.MinutesText(s.OvertimeMinutes ?? 0) làm thêm. Bạn đổi ý được tới trước giờ bắt đầu ca."
+                                                data-confirm-ok="Đồng ý làm thêm" data-confirm-cancel="Để sau"><i class="bi bi-check2" aria-hidden="true"></i>Đồng ý làm thêm</button>
+                                    }
+                                    @if (o.CanRespond && s.OvertimeConsent != OvertimeConsentStatus.Declined)
+                                    {
+                                        <button type="button" class="btn btn-ghost btn-sm" data-overtime-decline="/pos/attendance/overtime/@s.Id?accept=false"
+                                                data-shift-text="@Fmt.WeekdayDate(s.StartAt) @Fmt.Time(s.StartAt) – @Fmt.Time(s.EndAt)"><i class="bi bi-x-lg" aria-hidden="true"></i>Không đồng ý</button>
+                                    }
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+            <section class="card-ui card-ui-body mt-4" aria-labelledby="att-next">
+                <h2 class="card-ui-title" id="att-next">Lịch 14 ngày tới</h2>
+                @if (d.Upcoming.Count == 0)
+                {
+                    <p class="text-muted mb-0">Chưa có ca nào được xếp.</p>
+                }
+                else
+                {
+                    <ul class="ops-list">
+                        @foreach (var (s, cinema) in d.Upcoming)
+                        {
+                            <li>
+                                <span class="ops-main"><strong>@Fmt.WeekdayDate(s.StartAt)</strong> · <span class="num">@Fmt.Time(s.StartAt) – @Fmt.Time(s.EndAt)</span>
+                                    <span class="ops-sub">@cinema</span></span>
+                                <span class="d-flex flex-wrap gap-1">
+                                    <partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.Positions, s.Position))" />
+                                    @if (overtime.TryGetValue(s.Id, out var so)) { <partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.OvertimeConsentStatuses, so.Shift.OvertimeConsent!))" /> }
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+        </div>
+        <div class="col-12 col-xl-7">
+            <section class="card-ui card-ui-body" aria-labelledby="att-month">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                    <h2 class="card-ui-title mb-0 me-auto" id="att-month">Chấm công tháng @month.ToString("MM/yyyy")</h2>
+                    @if (d.MonthClosed) { <span class="status-badge tone-info">Tháng đã chốt</span> }
+                    <a class="btn btn-ghost btn-sm" href="/pos/attendance?month=@month.AddMonths(-1).ToString("yyyy-MM")" aria-label="Tháng trước"><i class="bi bi-chevron-left" aria-hidden="true"></i></a>
+                    @if (month < d.CurrentMonth)
+                    {
+                        <a class="btn btn-ghost btn-sm" href="/pos/attendance?month=@month.AddMonths(1).ToString("yyyy-MM")" aria-label="Tháng sau"><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+                    }
+                </div>
+                @if (d.Month.Count == 0)
+                {
+                    <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-clock-history", Title = "Chưa có ca hay lượt chấm công nào", Text = "Các ca và lượt chấm công trong tháng sẽ hiện ở đây." })" />
+                }
+                else
+                {
+                    <partial name="_AttendanceTable" model="@(new AttendanceTableVm(d.Month, false, true, CanRequest: !d.MonthClosed, Pending: pendingIds))" />
+                }
+                <p class="small text-muted mt-3 mb-0">Giờ có mặt tính từ lúc vào tới lúc ra. Tính công tính theo ca: đến sớm không cộng, trễ hoặc về sớm trong số phút cho phép coi như đúng giờ;
+                    ở lại sau ca là làm thêm, quản lý ca duyệt mới được cộng. Nghỉ giữa ca vẫn tính công. Thấy sai giờ thì bấm Đề nghị sửa hoặc Báo thiếu lượt.</p>
+            </section>
+            @if (ts != null)
+            {
+                <section class="card-ui card-ui-body mt-4" aria-labelledby="att-confirm">
+                    <h2 class="card-ui-title" id="att-confirm">Xác nhận bảng công tháng @ts.Month.ToString("MM/yyyy")</h2>
+                    @if (ts.Row == null)
+                    {
+                        <p class="text-muted mb-0">Tháng này bạn không có ca hay lượt chấm công nào ở @d.CinemaName.</p>
+                    }
+                    else
+                    {
+                        var r = ts.Row;
+                        var st = TimesheetText.Confirmation(ts.State);
+                        <dl class="detail-list mb-3">
+                            <dt>Ca được phân</dt><dd class="num">@r.Shifts</dd>
+                            <dt>Giờ tính công</dt><dd class="num fw-semibold">@AttendanceRules.HoursText(r.PaidMinutes)</dd>
+                            <dt>Giờ đêm tính công</dt><dd class="num">@AttendanceRules.HoursText(r.PaidNightMinutes)</dd>
+                            <dt>Làm thêm đã duyệt</dt><dd class="num">@AttendanceRules.HoursText(r.ExtraApprovedMinutes)</dd>
+                            <dt>Đi muộn, về sớm, vắng</dt><dd class="num">@r.Late, @r.LeftEarly, @r.Absent</dd>
+                            <dt>Ngày nghỉ có lương, không lương</dt><dd class="num">@Fmt.Decimal(r.PaidLeaveDays), @Fmt.Decimal(r.UnpaidLeaveDays)</dd>
+                            <dt>Trạng thái</dt>
+                            <dd><span class="status-badge tone-@st.Tone">@st.Label</span>
+                                @if (ts.Confirmation != null) { <span class="d-block cell-sub">xác nhận lúc @Fmt.DateTime(ts.Confirmation.ConfirmedAt)</span> }</dd>
+                        </dl>
+                        @if (ts.Blockers.Count > 0)
+                        {
+                            <div class="alert-ui tone-warning"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                                <div><p class="mb-1">Chưa xác nhận được vì:</p><ul class="mb-0">@foreach (var b in ts.Blockers) { <li>@b</li> }</ul></div></div>
+                        }
+                        else if (ts.State != ConfirmationState.Confirmed)
+                        {
+                            <button type="button" class="btn btn-primary" data-post="/pos/attendance/confirm?month=@ts.Month.ToString("yyyy-MM")"
+                                    data-confirm-title="Xác nhận bảng công tháng @ts.Month.ToString("MM/yyyy")?"
+                                    data-confirm-text="Bạn xác nhận giờ tính công @AttendanceRules.HoursText(r.PaidMinutes), giờ đêm @AttendanceRules.HoursText(r.PaidNightMinutes) là đúng. Số liệu đổi sau này thì bạn xác nhận lại."
+                                    data-confirm-ok="Xác nhận đúng" data-confirm-cancel="Để sau"><i class="bi bi-check2-circle" aria-hidden="true"></i>Xác nhận đúng</button>
+                        }
+                        <p class="small text-muted mt-3 mb-0">Thấy sai thì gửi đề nghị sửa ở bảng trên trước, quản lý duyệt xong rồi xác nhận.</p>
+                    }
+                </section>
+            }
+            <section class="card-ui card-ui-body mt-4" aria-labelledby="att-corrections">
+                <h2 class="card-ui-title" id="att-corrections">Đề nghị sửa giờ của tôi</h2>
+                @if (d.Corrections.Count == 0)
+                {
+                    <p class="text-muted mb-0">Bạn chưa gửi đề nghị nào. Quên bấm, bấm nhầm hay thiếu lượt thì bấm Đề nghị sửa hoặc Báo thiếu lượt ở bảng chấm công.</p>
+                }
+                else
+                {
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <caption class="visually-hidden">Đề nghị sửa giờ đã gửi</caption>
+                            <thead><tr><th scope="col">Ngày gửi</th><th scope="col">Giờ đề nghị</th><th scope="col">Lý do</th><th scope="col">Trạng thái</th><th scope="col" class="col-actions">Thao tác</th></tr></thead>
+                            <tbody>
+                                @foreach (var c in d.Corrections.Take(30))
+                                {
+                                    <tr>
+                                        <td class="text-nowrap">@Fmt.DateTime(c.CreatedAt)<span class="d-block cell-sub">@(c.AttendanceId == null ? "Báo thiếu lượt" : "Sửa lượt")</span></td>
+                                        <td class="num text-nowrap">@Fmt.DateTime(c.ClockInAt)<span class="d-block cell-sub">tới @Fmt.DateTime(c.ClockOutAt)</span></td>
+                                        <td>@c.Reason</td>
+                                        <td><partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.AttendanceCorrectionStatuses, c.Status))" />
+                                            @if (c.DecisionNote != null) { <span class="d-block cell-sub">@c.DecisionNote</span> }</td>
+                                        <td class="col-actions">
+                                            @if (c.Status == AttendanceCorrectionStatus.Pending)
+                                            {
+                                                <button type="button" class="btn btn-ghost btn-sm" data-post="/pos/attendance/corrections/@c.Id/cancel" data-confirm-title="Hủy đề nghị sửa giờ?"
+                                                        data-confirm-text="Đề nghị @Fmt.DateTime(c.ClockInAt) – @Fmt.DateTime(c.ClockOutAt) không còn chờ quản lý duyệt." data-confirm-ok="Hủy đề nghị"
+                                                        data-confirm-cancel="Giữ đề nghị" data-tone="danger"><i class="bi bi-x-lg" aria-hidden="true"></i>Hủy</button>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="correction-modal" tabindex="-1" aria-labelledby="correction-title" aria-modal="true" role="dialog">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-antiforgery="true" class="modal-content" method="post" action="/pos/attendance/corrections" data-api-form autocomplete="off" novalidate>
+            <div class="modal-header"><h2 class="modal-title" id="correction-title" data-correct-title>Đề nghị sửa giờ</h2></div>
+            <div class="modal-body">
+                <input type="hidden" name="attendanceId" />
+                <input type="hidden" name="workShiftId" />
+                <p class="small text-muted">Nhập giờ vào, giờ ra đúng. Quản lý ca duyệt thì lượt được sửa (giờ bấm gốc vẫn giữ); từ chối thì bạn thấy lý do ở khối Đề nghị sửa giờ của tôi.</p>
+                <div class="form-grid cols-2">
+                    <div>
+                        <label class="form-label" for="cr-in">Giờ vào <span class="req" aria-hidden="true">*</span></label>
+                        <div class="date-field"><input id="cr-in" type="datetime-local" name="clockInAt" class="form-control" step="60" /><span class="date-display" aria-hidden="true"></span></div>
+                    </div>
+                    <div>
+                        <label class="form-label" for="cr-out">Giờ ra <span class="req" aria-hidden="true">*</span></label>
+                        <div class="date-field"><input id="cr-out" type="datetime-local" name="clockOutAt" class="form-control" step="60" /><span class="date-display" aria-hidden="true"></span></div>
+                    </div>
+                    <div class="span-2">
+                        <label class="form-label" for="cr-reason">Lý do <span class="req" aria-hidden="true">*</span></label>
+                        <textarea id="cr-reason" name="reason" class="form-control" rows="2" maxlength="300" placeholder="Ví dụ: quên bấm ra ca, rời quầy lúc 22:10"></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Đóng</button>
+                <button type="submit" class="btn btn-primary"><i class="bi bi-send" aria-hidden="true"></i>Gửi đề nghị</button>
+            </div>
+        </form>
+    </div>
+</div>
+<div class="modal fade" id="overtime-decline-modal" tabindex="-1" aria-labelledby="ot-decline-title" aria-modal="true" role="dialog">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-antiforgery="true" class="modal-content" method="post" action="/pos/attendance/overtime/0?accept=false" data-api-form autocomplete="off" novalidate>
+            <div class="modal-header"><h2 class="modal-title" id="ot-decline-title">Không đồng ý làm thêm</h2></div>
+            <div class="modal-body">
+                <p data-ot-decline-text></p>
+                <label class="form-label" for="ot-note">Lý do (không bắt buộc)</label>
+                <textarea id="ot-note" name="note" class="form-control" rows="2" maxlength="300" placeholder="Ví dụ: hôm đó tôi có lịch học"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Đóng</button>
+                <button type="submit" class="btn btn-danger"><i class="bi bi-x-lg" aria-hidden="true"></i>Không đồng ý</button>
+            </div>
+        </form>
+    </div>
+</div>
+@section Scripts {
+    <script src="~/js/pages/staff.js" asp-append-version="true"></script>
+    <script src="~/js/pages/face-ops.js" asp-append-version="true"></script>
+    @if (Model.Face.Enrollment != null && Model.Phone.CanPunch && Model.Device == null && !Model.Face.ConsentOutdated)
+    {
+        <script type="module" src="~/js/pages/face.js" asp-append-version="true"></script>
+    }
+}

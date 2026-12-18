@@ -1,0 +1,11 @@
+@model decimal
+@* Hàng 5 sao chỉ để đọc (UI C2-11): sao đầy, nửa sao, sao rỗng theo điểm; trình đọc màn hình đọc "4,3 trên 5 sao". *@
+@{
+    var label = Model.ToString("0.#", Fmt.Vi) + " trên 5 sao";
+}
+<span class="stars" role="img" aria-label="@label">
+    @for (var i = 1; i <= 5; i++)
+    {
+        <i class="bi @(Model >= i ? "bi-star-fill" : Model >= i - 0.5m ? "bi-star-half" : "bi-star")" aria-hidden="true"></i>
+    }
+</span>

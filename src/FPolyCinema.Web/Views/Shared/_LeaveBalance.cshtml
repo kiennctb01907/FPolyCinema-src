@@ -1,0 +1,21 @@
+@model LeaveBalance?
+@* Thẻ số dư phép năm (UI P10-01): được hưởng cả năm, tích lũy đến nay, điều chỉnh, đã duyệt, đang chờ, còn dùng được; có dòng giải thích. *@
+@if (Model == null)
+{
+    <div class="alert-ui tone-warning" role="status"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>Chưa có hồ sơ lao động nên chưa có phép năm. Báo quản lý rạp lập hồ sơ; các loại nghỉ khác vẫn xin được.</div>
+}
+else
+{
+    <dl class="balance-grid">
+        <div><dt>Được hưởng cả năm</dt><dd>@Fmt.Decimal(Model.FullYear)</dd></div>
+        <div><dt>Đã tích lũy đến nay</dt><dd>@Fmt.Decimal(Model.Accrued)</dd></div>
+        <div><dt>Điều chỉnh</dt><dd>@(Model.Adjusted > 0 ? "+" : null)@Fmt.Decimal(Model.Adjusted)</dd></div>
+        <div><dt>Đã duyệt</dt><dd>@Fmt.Decimal(Model.Approved)</dd></div>
+        <div><dt>Đang chờ</dt><dd>@Fmt.Decimal(Model.Pending)</dd></div>
+        <div class="is-available"><dt>Còn dùng được</dt><dd class="@(Model.Available < 0 ? "text-danger-fg" : null)">@Fmt.Decimal(Model.Available)</dd></div>
+    </dl>
+    <p class="small text-muted mt-3 mb-0">
+        Phép năm 12 ngày (14 ngày nếu chưa đủ 18 tuổi), cộng 1 ngày cho mỗi đủ 5 năm làm việc, nhân số tháng làm việc trong năm rồi chia 12, làm tròn (BLLĐ Điều 113, 114).
+        Đơn chỉ dùng phần tích lũy đến hết tháng của ngày bắt đầu nghỉ. Còn dùng được = tích lũy + điều chỉnh − đã duyệt − đang chờ.
+    </p>
+}

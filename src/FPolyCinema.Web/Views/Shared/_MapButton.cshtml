@@ -1,0 +1,7 @@
+@model CinemaCardVm
+@* Nút "Bản đồ" (SPEC 3.23-10, UI C9-05): chỉ hiện khi rạp có tọa độ; mở hộp thoại _MapModal có iframe bản đồ. *@
+@if (Model.MapEmbedUrl != null)
+{
+    <button type="button" class="btn btn-ghost" data-map-embed="@Model.MapEmbedUrl" data-map-title="@Model.Name" data-map-address="@Model.Address" data-map-dir="@Model.MapUrl"
+            aria-label="Xem bản đồ @Model.Name"><i class="bi bi-map" aria-hidden="true"></i>Bản đồ</button>
+}

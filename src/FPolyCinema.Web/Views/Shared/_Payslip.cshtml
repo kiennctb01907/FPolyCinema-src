@@ -1,0 +1,96 @@
+@model Payslip
+@* Phiếu lương tạm tính (UI P14-02, hộp chi tiết A26-02; SPEC 3.26-13): loại giờ, hệ số, tiền; ngày được trả; bảo hiểm, thuế, khoản điều chỉnh; thực nhận. *@
+@{
+    var r = Model.Detail;
+    var hoursByCat = r.Hours.GroupBy(h => h.Category).ToList();
+}
+<article class="payslip" aria-label="Phiếu lương tháng @Model.Run.Month.ToString("MM/yyyy") của @Model.User.FullName">
+    <header class="payslip-head">
+        <div>
+            <span class="status-badge tone-warning">Lương tạm tính</span>
+            @if (Model.Run.Status != PayrollRunStatus.Locked) { <span class="status-badge tone-neutral ms-1">Bản nháp</span> }
+            <h2 class="payslip-title">Phiếu lương tháng @Model.Run.Month.ToString("MM/yyyy")</h2>
+            <p class="mb-0">@Model.User.FullName · @StatusDisplay.RoleLabel(Model.User.Role) · @Model.CinemaName</p>
+        </div>
+        <dl class="payslip-meta">
+            <div><dt>Hợp đồng</dt><dd>@StatusDisplay.Of(StatusDisplay.ContractTypes, r.ContractType).Label</dd></div>
+            <div><dt>Hình thức lương</dt><dd>@StatusDisplay.Of(StatusDisplay.WageTypes, r.WageType).Label</dd></div>
+            <div><dt>Lương giờ áp dụng</dt><dd class="num">@Fmt.Money(PayrollRules.Round(r.HourlyRate))/giờ</dd></div>
+            <div><dt>Giờ tính công</dt><dd class="num">@AttendanceRules.HoursText(r.PaidMinutes)</dd></div>
+        </dl>
+    </header>
+    <div class="table-wrap">
+        <table class="data-table is-compact">
+            <caption class="visually-hidden">Các loại giờ</caption>
+            <thead><tr><th scope="col">Loại giờ</th><th scope="col" class="num">Số giờ</th><th scope="col" class="num">Hệ số</th><th scope="col" class="num">Lương giờ</th><th scope="col" class="num">Thành tiền</th></tr></thead>
+            <tbody>
+                @foreach (var h in r.Hours)
+                {
+                    <tr>
+                        <th scope="row">@StatusDisplay.Of(StatusDisplay.PayCategories, h.Category).Label</th>
+                        <td class="num">@AttendanceRules.HoursText(h.Minutes)</td>
+                        <td class="num">@Fmt.Decimal(h.Multiplier * 100)%</td>
+                        <td class="num">@Fmt.Money(PayrollRules.Round(h.HourlyRate))</td>
+                        <td class="num">@Fmt.Money(h.Amount)</td>
+                    </tr>
+                }
+                @foreach (var d in r.PaidDays)
+                {
+                    <tr>
+                        <th scope="row">@(d.Kind == PayrollRules.HolidayKind ? "Ngày lễ được trả lương" : StatusDisplay.Of(StatusDisplay.LeaveTypes, d.Kind).Label) <span class="cell-sub">@Fmt.Date(d.Day)@(d.Days < 1 ? " (nửa ngày)" : "")</span></th>
+                        <td class="num">@Fmt.Decimal(d.Hours)</td>
+                        <td class="num">100%</td>
+                        <td class="num">@Fmt.Money(PayrollRules.Round(d.HourlyRate))</td>
+                        <td class="num">@Fmt.Money(d.Amount)</td>
+                    </tr>
+                }
+                @if (r.Hours.Count == 0 && r.PaidDays.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-muted">Tháng này không có giờ tính công hay ngày được trả.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="payslip-grid">
+        <section aria-labelledby="ps-add-@Model.Line.Id">
+            <h3 class="payslip-sub" id="ps-add-@Model.Line.Id">Thu nhập</h3>
+            <dl class="payslip-list">
+                <div><dt>Tiền theo giờ</dt><dd class="num">@Fmt.Money(r.HoursAmount)</dd></div>
+                <div><dt>Ngày nghỉ có lương, ngày lễ</dt><dd class="num">@Fmt.Money(r.PaidDaysAmount)</dd></div>
+                @foreach (var a in r.Adjustments.Where(a => a.Kind == PayAdjustmentKind.Arrears))
+                {
+                    <div><dt>Truy lĩnh <span class="cell-sub">@a.Reason</span></dt><dd class="num">+@Fmt.Money(a.Applied)</dd></div>
+                }
+                <div class="is-total"><dt>Tổng thu nhập</dt><dd class="num">@Fmt.Money(r.Gross)</dd></div>
+                <div><dt>Trong đó miễn thuế <span class="cell-sub">phần cao hơn giờ bình thường của làm thêm, làm đêm</span></dt><dd class="num">@Fmt.Money(r.Exempt)</dd></div>
+            </dl>
+        </section>
+        <section aria-labelledby="ps-sub-@Model.Line.Id">
+            <h3 class="payslip-sub" id="ps-sub-@Model.Line.Id">Khấu trừ</h3>
+            <dl class="payslip-list">
+                @if (r.Insured)
+                {
+                    <div><dt>BHXH <span class="cell-sub">căn cứ @Fmt.Money(r.InsuranceBase)</span></dt><dd class="num">−@Fmt.Money(r.Social)</dd></div>
+                    <div><dt>BHYT</dt><dd class="num">−@Fmt.Money(r.Health)</dd></div>
+                    <div><dt>BHTN</dt><dd class="num">−@Fmt.Money(r.Unemployment)</dd></div>
+                }
+                else
+                {
+                    <div><dt>Bảo hiểm <span class="cell-sub">không thuộc diện đóng tháng này</span></dt><dd class="num">0 đ</dd></div>
+                }
+                <div><dt>Thuế TNCN tạm khấu trừ <span class="cell-sub">@r.TaxMethod</span></dt><dd class="num">−@Fmt.Money(r.Tax)</dd></div>
+                @foreach (var a in r.Adjustments.Where(a => a.Kind != PayAdjustmentKind.Arrears))
+                {
+                    <div>
+                        <dt>@StatusDisplay.Of(StatusDisplay.PayAdjustmentKinds, a.Kind).Label
+                            <span class="cell-sub">@a.Reason@(a.DecisionNo == null ? "" : $" · QĐ {a.DecisionNo}")@(a.Kind == PayAdjustmentKind.Damage && a.Applied < a.Amount ? $" · trừ {Fmt.Money(a.Applied)}/{Fmt.Money(a.Amount)}, phần còn lại trừ tháng sau (tối đa 30%/tháng)" : "")</span></dt>
+                        <dd class="num">−@Fmt.Money(a.Applied)</dd>
+                    </div>
+                }
+            </dl>
+        </section>
+    </div>
+    <p class="payslip-net"><span>Thực nhận</span> <strong class="num">@Fmt.Money(r.Net)</strong></p>
+    <p class="small text-muted mb-0">Lương tạm tính (BLLĐ 2019 Điều 95 khoản 3): số liệu từ bảng công đã chốt và tham số lương áp dụng cho tháng; kế toán có thể điều chỉnh khi quyết toán.
+        Sai sót được ghi truy lĩnh hoặc truy thu ở tháng sau.</p>
+</article>

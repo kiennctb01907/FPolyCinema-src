@@ -1,0 +1,47 @@
+@model InfoPageVm
+@* Điều khoản sử dụng (UI C11-01): mục lục dính bên trái, mỗi mục có id, dòng "Cập nhật lần cuối"; giờ chiếu cho trẻ em đọc từ cấu hình. *@
+@{
+    ViewData["Title"] = "Điều khoản sử dụng";
+    var r = Model.Rules;
+    var toc = new PolicyTocVm(new() { ("tai-khoan", "Tài khoản thành viên"), ("phan-loai", "Phân loại phim và độ tuổi"), ("ve-giam-gia", "Vé giảm giá theo luật"), ("danh-gia", "Đánh giá phim"), ("bao-mat", "Bảo mật thông tin"), ("van-ban-khac", "Văn bản liên quan") });
+}
+<partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Điều khoản sử dụng", Description = "Áp dụng cho tài khoản thành viên và việc mua vé tại FPoly Cinema.", Crumbs = new() { new("Trang chủ", "/"), new("Điều khoản sử dụng") } })" />
+<partial name="_PolicyUpdated" />
+<div class="policy-layout">
+    <partial name="_PolicyToc" model="toc" />
+    <article class="policy prose">
+        <section id="tai-khoan">
+            <h2>Tài khoản thành viên</h2>
+            <p>Bạn dùng email thật để đăng ký và tự giữ mật khẩu. Mỗi tài khoản có một mã thành viên để tích điểm khi mua vé và bắp nước. Nếu quên mật khẩu, bạn dùng chức năng Quên mật khẩu: hệ thống gửi mã xác nhận 6 số tới email, mã có hiệu lực 5 phút.</p>
+            <p>Khi đăng ký, bạn xác nhận đã đọc và đồng ý điều khoản này, <a href="/policies/transactions">Điều khoản giao dịch</a> và <a href="/policies/privacy">Chính sách bảo vệ dữ liệu cá nhân</a>.</p>
+        </section>
+        <section id="phan-loai">
+            <h2>Phân loại phim và độ tuổi</h2>
+            <p>Phim được phân loại theo Thông tư 05/2023/TT-BVHTTDL (P, K, T13, T16, T18). Nhân viên có thể đề nghị bạn xuất trình CCCD hoặc VNeID khi vào phòng chiếu phim từ T13 trở lên. Trẻ em dưới 13 tuổi chỉ xem suất kết thúc trước <span class="num">@Fmt.Time(r.ChildU13LatestEnd)</span>, trẻ em dưới 16 tuổi chỉ xem suất kết thúc trước <span class="num">@Fmt.Time(r.ChildU16LatestEnd)</span> (Nghị định 131/2022/NĐ-CP).</p>
+        </section>
+        <section id="ve-giam-gia">
+            <h2>Vé giảm giá theo luật</h2>
+            <p>Vé dành cho trẻ em, người cao tuổi, người có công, người khuyết tật và người có hoàn cảnh đặc biệt khó khăn chỉ bán tại quầy để nhân viên kiểm tra giấy tờ.</p>
+        </section>
+        <section id="danh-gia">
+            <h2>Đánh giá phim</h2>
+            <ul>
+                <li>Bạn chấm điểm và nhận xét được sau khi đã xem phim tại rạp (vé đã được soát vào phòng). Mỗi tài khoản có một đánh giá cho mỗi phim, sửa hoặc xóa lúc nào cũng được.</li>
+                <li>Nhận xét không chứa đường dẫn, quảng cáo, lời lẽ xúc phạm hoặc thông tin cá nhân của người khác. Trang phim chỉ hiện tên rút gọn của bạn (ví dụ "Hà N.").</li>
+                <li>Quản lý rạp có thể ẩn nhận xét vi phạm kèm lý do; bạn vẫn thấy đánh giá của mình cùng lý do bị ẩn.</li>
+            </ul>
+        </section>
+        <section id="bao-mat">
+            <h2>Bảo mật thông tin</h2>
+            <p>Mật khẩu được lưu dạng băm, nhân viên rạp không xem được. Cách chúng tôi thu thập, sử dụng và bảo vệ dữ liệu của bạn được nêu trong <a href="/policies/privacy">Chính sách bảo vệ dữ liệu cá nhân</a>.</p>
+        </section>
+        <section id="van-ban-khac">
+            <h2>Văn bản liên quan</h2>
+            <ul>
+                <li><a href="/policies/transactions">Điều khoản giao dịch</a>: giá, thanh toán, nhận vé, hủy vé và khiếu nại.</li>
+                <li><a href="/policies/cancellation">Chính sách hủy vé</a>: điều kiện tự hủy và hoàn tiền.</li>
+                <li><a href="/faq">Câu hỏi thường gặp</a> và <a href="/contact">Liên hệ</a>.</li>
+            </ul>
+        </section>
+    </article>
+</div>

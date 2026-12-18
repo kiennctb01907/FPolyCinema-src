@@ -1,0 +1,233 @@
+@model LeaveReviewVm
+@* Nghỉ phép của rạp /ops/leave (UI A21, SPEC 3.18-10, 3.18-12, 3.18-13, 3.18-16, 3.18-17): đơn đang chờ duyệt, mọi đơn theo bộ lọc, số dư phép năm từng nhân viên.
+   Quản lý ca chỉ xem; quản lý rạp duyệt, từ chối, hủy, ghi đơn thay, điều chỉnh phép. Không duyệt đơn của chính mình. *@
+@{
+    Layout = "_LayoutAdmin";
+    ViewData["Title"] = "Nghỉ phép";
+    var d = Model.Data;
+    var others = d.Staff.Where(u => u.Id != Model.SelfId).ToList();
+    var header = new PageHeaderVm
+    {
+        Title = "Nghỉ phép", Description = $"{Model.Cinema.Name} · năm {d.Year}", Crumbs = new() { new("Nhân sự"), new("Nghỉ phép") },
+        Actions = Model.CanEdit ? @<text>
+            <button type="button" class="btn btn-secondary" data-leave-modal="#leave-adjust-modal" disabled="@(others.Count == 0)"><i class="bi bi-plus-slash-minus" aria-hidden="true"></i>Điều chỉnh phép</button>
+            <button type="button" class="btn btn-primary" data-leave-modal="#leave-behalf-modal" disabled="@(others.Count == 0)"><i class="bi bi-pencil-square" aria-hidden="true"></i>Ghi đơn thay</button>
+        </text> : null,
+    };
+}
+<partial name="_PageHeader" model="header" />
+<form class="filter-bar" method="get" action="/ops/leave">
+    @if (Model.Cinemas.Count > 1)
+    {
+        <label class="visually-hidden" for="lr-cinema">Rạp</label>
+        <select id="lr-cinema" name="cinemaId" class="form-select">
+            @foreach (var c in Model.Cinemas) { <option value="@c.Id" selected="@(c.Id == Model.Cinema.Id)">@c.Name</option> }
+        </select>
+    }
+    else
+    {
+        <input type="hidden" name="cinemaId" value="@Model.Cinema.Id" />
+    }
+    <label class="visually-hidden" for="lr-year">Năm</label>
+    <select id="lr-year" name="year" class="form-select">
+        @for (int y = d.Today.Year + 1; y >= d.Today.Year - 2; y--) { <option value="@y" selected="@(y == d.Year)">Năm @y</option> }
+    </select>
+    <label class="visually-hidden" for="lr-status">Trạng thái</label>
+    <select id="lr-status" name="status" class="form-select">
+        <option value="">Mọi trạng thái</option>
+        @foreach (var s in LeaveStatus.All) { <option value="@s" selected="@(s == d.Status)">@StatusDisplay.Of(StatusDisplay.LeaveStatuses, s).Label</option> }
+    </select>
+    <button type="submit" class="btn btn-secondary">Xem</button>
+</form>
+
+<section class="card-ui card-ui-body mb-4" aria-labelledby="lr-pending">
+    <h2 class="card-ui-title" id="lr-pending">Đang chờ duyệt <span class="text-muted num">(@d.Pending.Count)</span></h2>
+    @if (d.Pending.Count == 0)
+    {
+        <p class="text-muted mb-0">Không có đơn nào đang chờ duyệt.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table">
+                <caption class="visually-hidden">Đơn đang chờ duyệt</caption>
+                <thead>
+                    <tr><th scope="col">Nhân viên</th><th scope="col">Loại</th><th scope="col">Ngày nghỉ</th><th scope="col" class="num">Số ngày</th><th scope="col" class="num">Phép còn lại</th>
+                        <th scope="col">Ca sẽ gỡ khỏi lịch</th>@if (Model.CanEdit) { <th scope="col"><span class="visually-hidden">Thao tác</span></th> }</tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in d.Pending)
+                    {
+                        var r = p.Row.Request;
+                        <tr>
+                            <th scope="row" class="cell-wide"><span class="cell-main">@p.Row.UserName</span><span class="d-block cell-sub">Gửi lúc @Fmt.DateTime(r.CreatedAt)</span></th>
+                            <td class="cell-wide">@StatusDisplay.Of(StatusDisplay.LeaveTypes, r.LeaveType).Label
+                                @if (!string.IsNullOrEmpty(r.Reason)) { <span class="d-block cell-sub">@r.Reason</span> }</td>
+                            <td class="num">@Fmt.Date(r.FromDate)@(r.ToDate != r.FromDate ? " – " + Fmt.Date(r.ToDate) : null)@(r.HalfDay ? " (nửa ngày)" : null)</td>
+                            <td class="num">@Fmt.Decimal(r.Days)</td>
+                            <td class="num">@(p.Balance == null ? "–" : Fmt.Decimal(p.Balance.Available))</td>
+                            <td>
+                                @if (p.Shifts.Count == 0) { <span class="text-muted">Không có</span> }
+                                else
+                                {
+                                    <ul class="mb-0 ps-3 small">@foreach (var s in p.Shifts) { <li class="num">@Fmt.WeekdayDate(s.StartAt) @Fmt.Time(s.StartAt)–@Fmt.Time(s.EndAt) · @StatusDisplay.Of(StatusDisplay.Positions, s.Position).Label</li> }</ul>
+                                }
+                                @if (p.Problems.Count > 0)
+                                {
+                                    <div class="small text-danger-fg mt-1"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Chưa duyệt được: @string.Join(" ", p.Problems)</div>
+                                }
+                            </td>
+                            @if (Model.CanEdit)
+                            {
+                                <td class="text-end text-nowrap">
+                                    @if (r.UserId == Model.SelfId)
+                                    {
+                                        <span class="small text-muted">Quản lý khác duyệt</span>
+                                    }
+                                    else
+                                    {
+                                        <form asp-antiforgery="true" class="d-inline" method="post" action="/ops/leave/@r.Id/approve" data-api-form>
+                                            <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check2" aria-hidden="true"></i>Duyệt</button>
+                                        </form>
+                                        <button type="button" class="btn btn-ghost btn-sm" data-leave-note="/ops/leave/@r.Id/reject" data-note-title="Từ chối đơn · @p.Row.UserName"
+                                                data-note-submit="Từ chối" data-note-text="@LeaveService.Describe(r)"><i class="bi bi-x-lg" aria-hidden="true"></i>Từ chối</button>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<section class="card-ui card-ui-body mb-4" aria-labelledby="lr-all">
+    <h2 class="card-ui-title" id="lr-all">Đơn nghỉ năm @d.Year</h2>
+    @if (d.Requests.Count == 0)
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-calendar2-x", Title = "Không có đơn nào", Text = "Chưa có đơn nghỉ khớp bộ lọc." })" />
+    }
+    else
+    {
+        <partial name="_LeaveTable" model="@(new LeaveTableVm(d.Requests, true, Model.CanEdit, Model.SelfId))" />
+    }
+</section>
+
+<section class="card-ui card-ui-body" aria-labelledby="lr-balance">
+    <h2 class="card-ui-title" id="lr-balance">Số dư phép năm @d.Year</h2>
+    <div class="table-wrap">
+        <table class="data-table">
+            <caption class="visually-hidden">Số dư phép năm từng nhân viên</caption>
+            <thead>
+                <tr><th scope="col">Nhân viên</th><th scope="col" class="num">Được hưởng</th><th scope="col" class="num">Đã tích lũy</th><th scope="col" class="num">Điều chỉnh</th>
+                    <th scope="col" class="num">Đã dùng</th><th scope="col" class="num">Đang chờ</th><th scope="col" class="num">Còn lại</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var b in d.Balances)
+                {
+                    <tr>
+                        <th scope="row" class="cell-wide"><span class="cell-main">@b.User.FullName</span><span class="d-block cell-sub">@StatusDisplay.RoleLabel(b.User.Role)</span></th>
+                        @if (b.Balance == null)
+                        {
+                            <td colspan="6"><span class="status-badge tone-warning">Chưa có hồ sơ lao động</span></td>
+                        }
+                        else
+                        {
+                            <td class="num">@Fmt.Decimal(b.Balance.FullYear)</td>
+                            <td class="num">@Fmt.Decimal(b.Balance.Accrued)</td>
+                            <td class="num">@Fmt.Decimal(b.Balance.Adjusted)</td>
+                            <td class="num">@Fmt.Decimal(b.Balance.Approved)</td>
+                            <td class="num">@Fmt.Decimal(b.Balance.Pending)</td>
+                            <td class="num fw-semibold @(b.Balance.Available < 0 ? "text-danger-fg" : null)">@Fmt.Decimal(b.Balance.Available)</td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="small text-muted mt-3 mb-0">Đã tích lũy tính đến hết tháng hiện tại (năm đã qua là cả năm). Đơn theo BLLĐ Điều 115 (kết hôn, con kết hôn, tang gia, việc gia đình) được duyệt ngay khi nhân viên tạo.</p>
+</section>
+
+@if (Model.CanEdit)
+{
+    <div class="modal fade" id="leave-note-modal" tabindex="-1" aria-labelledby="leave-note-title" aria-modal="true" role="dialog">
+        <div class="modal-dialog modal-dialog-centered">
+            <form asp-antiforgery="true" class="modal-content" method="post" action="/ops/leave" data-api-form autocomplete="off" novalidate>
+                <div class="modal-header"><h2 class="modal-title" id="leave-note-title" data-note-title>Lý do</h2></div>
+                <div class="modal-body">
+                    <p data-note-text></p>
+                    <label class="form-label" for="ln-note">Lý do <span class="req" aria-hidden="true">*</span></label>
+                    <textarea id="ln-note" name="note" class="form-control" rows="3" maxlength="300" placeholder="Từ 5 đến 300 ký tự; nhân viên sẽ thấy lý do này"></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-danger" data-note-submit>Xác nhận</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <div class="modal fade" id="leave-behalf-modal" tabindex="-1" aria-labelledby="leave-behalf-title" aria-modal="true" role="dialog">
+        <div class="modal-dialog modal-dialog-centered">
+            <form asp-antiforgery="true" class="modal-content" method="post" action="/ops/leave" data-api-form autocomplete="off" novalidate>
+                <div class="modal-header"><h2 class="modal-title" id="leave-behalf-title">Ghi đơn thay nhân viên</h2></div>
+                <div class="modal-body">
+                    <input type="hidden" name="cinemaId" value="@Model.Cinema.Id" />
+                    <div class="mb-3">
+                        <label class="form-label" for="lb-user">Nhân viên <span class="req" aria-hidden="true">*</span></label>
+                        <select id="lb-user" name="userId" class="form-select">
+                            @foreach (var u in others) { <option value="@u.Id">@u.FullName · @StatusDisplay.RoleLabel(u.Role)</option> }
+                        </select>
+                    </div>
+                    <partial name="_LeaveFields" model="@("lb")" />
+                    <p class="small text-muted mt-2 mb-0">Đơn ghi thay được duyệt ngay, người duyệt là bạn; các ca trong ngày nghỉ được gỡ khỏi lịch.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check2" aria-hidden="true"></i>Ghi và duyệt</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <div class="modal fade" id="leave-adjust-modal" tabindex="-1" aria-labelledby="leave-adjust-title" aria-modal="true" role="dialog">
+        <div class="modal-dialog modal-dialog-centered">
+            <form asp-antiforgery="true" class="modal-content" method="post" action="/ops/leave/adjust" data-api-form autocomplete="off" novalidate>
+                <div class="modal-header"><h2 class="modal-title" id="leave-adjust-title">Điều chỉnh phép năm</h2></div>
+                <div class="modal-body">
+                    <input type="hidden" name="cinemaId" value="@Model.Cinema.Id" />
+                    <div class="form-grid cols-2">
+                        <div class="span-2">
+                            <label class="form-label" for="la-user">Nhân viên <span class="req" aria-hidden="true">*</span></label>
+                            <select id="la-user" name="userId" class="form-select">
+                                @foreach (var u in others) { <option value="@u.Id">@u.FullName · @StatusDisplay.RoleLabel(u.Role)</option> }
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label" for="la-year">Năm <span class="req" aria-hidden="true">*</span></label>
+                            <select id="la-year" name="year" class="form-select">
+                                @for (int y = d.Today.Year - 1; y <= d.Today.Year + 1; y++) { <option value="@y" selected="@(y == d.Year)">@y</option> }
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label" for="la-days">Số ngày <span class="req" aria-hidden="true">*</span></label>
+                            <input id="la-days" name="days" type="number" step="0.5" min="-30" max="30" class="form-control" aria-describedby="la-days-help" />
+                            <div class="form-text" id="la-days-help">Số dương là cộng, số âm là trừ; bước 0,5.</div>
+                        </div>
+                        <div class="span-2">
+                            <label class="form-label" for="la-reason">Lý do <span class="req" aria-hidden="true">*</span></label>
+                            <textarea id="la-reason" name="reason" class="form-control" rows="2" maxlength="300" placeholder="Ví dụ: chuyển 2 ngày phép năm trước chưa nghỉ"></textarea>
+                        </div>
+                    </div>
+                    <p class="small text-muted mt-2 mb-0">Điều chỉnh đã ghi không sửa, không xóa; cần bù thì ghi thêm một lần điều chỉnh ngược dấu.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check2" aria-hidden="true"></i>Ghi điều chỉnh</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+@section Scripts {
+    <script src="~/js/pages/staff.js" asp-append-version="true"></script>
+}

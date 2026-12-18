@@ -1,0 +1,73 @@
+@model MoviesVm
+@* Danh sách phim C8 (UC06, SPEC 3.22-03): thanh lọc (ô tìm có kính lúp, thể loại, nhãn tuổi, segmented định dạng, "Xóa bộ lọc" khi đang lọc);
+   bộ lọc nằm trên query string và được giữ khi đổi tab; vùng kết quả (tab có số đếm theo bộ lọc, lưới thẻ phim) tải lại không chuyển trang. *@
+@{
+    ViewData["Title"] = "Phim";
+}
+<partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Phim", Description = "Phim đang chiếu và sắp chiếu tại các rạp FPoly Cinema.", Crumbs = new() { new("Trang chủ", "/"), new("Phim") } })" />
+<form class="filter-bar movie-filter" method="get" action="/movies" data-filter data-filter-for="#movie-results" data-movie-filter role="search" aria-label="Tìm và lọc phim">
+    <input type="hidden" name="tab" value="@Model.Tab" data-movie-tab />
+    <input type="hidden" name="format" value="@Model.Format" data-movie-format />
+    <div class="filter-item filter-search">
+        <label class="form-label" for="f-q">Tìm theo tên phim</label>
+        <div class="search-box">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input type="search" class="form-control" id="f-q" name="q" value="@Model.Q" placeholder="Ví dụ: Lật mặt" maxlength="@MovieSearchRules.MaxQueryLength" autocomplete="off" />
+            <button type="button" class="btn btn-ghost btn-icon btn-sm btn-clear" aria-label="Xóa nội dung tìm" hidden><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        </div>
+    </div>
+    <div class="filter-item">
+        <label class="form-label" for="f-genre">Thể loại</label>
+        <select class="form-select" id="f-genre" name="genre">
+            <option value="">Mọi thể loại</option>
+            @foreach (var (code, name) in Model.Genres)
+            {
+                <option value="@code" selected="@(code == Model.Genre)">@name</option>
+            }
+        </select>
+    </div>
+    <div class="filter-item">
+        <label class="form-label" for="f-age">Nhãn tuổi</label>
+        <select class="form-select" id="f-age" name="age">
+            <option value="">Mọi nhãn tuổi</option>
+            @foreach (var a in Model.Ages)
+            {
+                <option value="@a" selected="@(a == Model.Age)">@a</option>
+            }
+        </select>
+    </div>
+    <div class="filter-item">
+        <span class="form-label d-block" id="f-format-label">Định dạng</span>
+        <div class="segmented" role="group" aria-labelledby="f-format-label">
+            <button type="button" class="@(Model.Format == null ? "is-active" : null)" data-format="" aria-pressed="@(Model.Format == null ? "true" : "false")">Tất cả</button>
+            @foreach (var f in Model.Formats)
+            {
+                <button type="button" class="@(Model.Format == f ? "is-active" : null)" data-format="@f" aria-pressed="@(Model.Format == f ? "true" : "false")">@f</button>
+            }
+        </div>
+    </div>
+    @if (Model.Tab == "now")
+    {
+        <div class="filter-item">
+            <label class="form-label" for="f-sort">Sắp xếp</label>
+            <select class="form-select" id="f-sort" name="sort">
+                @foreach (var s in BoxOfficeRules.Sorts)
+                {
+                    <option value="@s" selected="@(s == Model.Sort)">@BoxOfficeRules.SortLabel(s)</option>
+                }
+            </select>
+        </div>
+    }
+    <div class="filter-item filter-clear">
+        <button type="button" class="btn btn-ghost" data-filter-clear hidden="@(!Model.Filtering)"><i class="bi bi-funnel" aria-hidden="true"></i>Xóa bộ lọc</button>
+    </div>
+</form>
+<div id="movie-results" data-region data-url="@Model.Url()">
+    <div data-region-content>
+        <partial name="_MovieResults" model="Model" />
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/pages/movies.js" asp-append-version="true"></script>
+}

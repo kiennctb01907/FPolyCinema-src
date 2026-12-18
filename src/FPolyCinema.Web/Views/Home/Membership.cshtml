@@ -1,0 +1,154 @@
+@model MembershipVm
+@* Quyền lợi thành viên C10 (SPEC 3.22-14, 3.22-15; UI C10-01..03): bảng so sánh 3 hạng (điện thoại: 3 thẻ xếp dọc), cột hạng của khách có viền màu nhấn
+   và nhãn "Hạng của bạn"; khách đã đăng nhập thấy tiến độ lên hạng, điểm và quà sinh nhật năm nay; khách vãng lai thấy nút đăng ký, đăng nhập;
+   thể lệ dạng accordion. Mọi con số đọc từ cấu hình. *@
+@{
+    ViewData["Title"] = "Quyền lợi thành viên";
+    var r = Model.Rules;
+    var u = Model.User;
+    var p = Model.Progress;
+    var b = Model.Birthday;
+    string TierName(string? t) => StatusDisplay.Of(StatusDisplay.Tier, t ?? LoyaltyTier.Member).Label;
+    var minPct = Model.Tiers.Min(t => t.EarnPercent);
+}
+<partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Quyền lợi thành viên", Description = "Đăng ký miễn phí để tích điểm mỗi lần mua vé, bắp nước, lên hạng theo chi tiêu và nhận quà sinh nhật mỗi năm.", Crumbs = new() { new("Trang chủ", "/"), new("Quyền lợi thành viên") } })" />
+
+@if (u != null && p != null && b != null)
+{
+    <div class="member-panels mb-5">
+        <section class="member-panel" aria-labelledby="mp-tier">
+            <h2 id="mp-tier">Hạng @TierName(u.Tier)</h2>
+            <div class="tier-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@p.Percent" aria-label="Tiến độ tới hạng kế tiếp">
+                <span class="tier-progress-fill" style="--pct: @p.Percent%"></span>
+            </div>
+            <p class="small">
+                @if (p.NextTier != null)
+                {
+                    @:Chi tiêu 12 tháng <span class="money">@Fmt.Money(p.Spend)</span> / <span class="money">@Fmt.Money(p.NextThreshold)</span> để lên hạng @TierName(p.NextTier).
+                }
+                else
+                {
+                    @:Bạn đang ở hạng cao nhất. Chi tiêu 12 tháng <span class="money">@Fmt.Money(p.Spend)</span>.
+                }
+            </p>
+            <p class="mb-3">Điểm hiện có: <strong class="num">@Fmt.Number(u.LoyaltyPoints)</strong> điểm (trị giá <span class="money">@Fmt.Money(u.LoyaltyPoints * r.PointValueVnd)</span>)</p>
+            <a class="btn btn-secondary btn-sm" href="/account?tab=wallet"><i class="bi bi-wallet2" aria-hidden="true"></i>Xem ví và điểm</a>
+        </section>
+        <section class="member-panel" aria-labelledby="mp-gift">
+            <h2 id="mp-gift"><i class="bi bi-gift" aria-hidden="true"></i> Quà sinh nhật năm nay</h2>
+            @switch (b.State)
+            {
+                case BirthdayGiftState.Received when b.Voucher != null:
+                    <p>Bạn đã nhận voucher <strong class="promo-code">@b.Voucher.Code</strong> giảm <span class="money">@Fmt.Money(b.Voucher.Value)</span>, dùng đến <span class="num">@Fmt.DateTime(b.Voucher.ValidUntil)</span>.</p>
+                    <a class="btn btn-primary btn-sm" href="/account?tab=voucher"><i class="bi bi-ticket-detailed" aria-hidden="true"></i>Xem voucher</a>
+                    break;
+                case BirthdayGiftState.Received:
+                    <p class="mb-0">Bạn đã nhận quà sinh nhật của năm nay.</p>
+                    break;
+                case BirthdayGiftState.Pending:
+                    <p class="mb-0">Đang là tháng sinh nhật của bạn. Voucher <span class="money">@Fmt.Money(b.Amount)</span> sẽ được gửi vào tài khoản trong ít phút, kèm thông báo và email.</p>
+                    break;
+                case BirthdayGiftState.Upcoming:
+                    <p class="mb-0">Bạn sẽ nhận voucher <span class="money">@Fmt.Money(b.Amount)</span> (theo hạng hiện tại) vào tháng <span class="num">@b.BirthMonth</span> năm nay.</p>
+                    break;
+                case BirthdayGiftState.Missed:
+                    <p class="mb-0">Tháng sinh nhật năm nay đã qua. Quà năm sau sẽ đến vào tháng <span class="num">@b.BirthMonth</span>, giá trị theo hạng lúc đó.</p>
+                    break;
+                default:
+                    <p>Bạn chưa cập nhật ngày sinh nên chưa nhận được quà sinh nhật.</p>
+                    <a class="btn btn-primary btn-sm" href="/account?tab=profile"><i class="bi bi-calendar-heart" aria-hidden="true"></i>Cập nhật ngày sinh</a>
+                    break;
+            }
+        </section>
+    </div>
+}
+else if (!Model.LoggedIn)
+{
+    <div class="member-panel d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5">
+        <p class="mb-0">Bạn chưa là thành viên? Đăng ký miễn phí bằng email để bắt đầu tích điểm ngay từ đơn đầu tiên.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-primary" href="/Login/Register"><i class="bi bi-person-plus" aria-hidden="true"></i>Đăng ký thành viên</a>
+            <a class="btn btn-secondary" href="/Login/Login?returnUrl=%2Fmembership"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>Đăng nhập</a>
+        </div>
+    </div>
+}
+
+<section class="site-section" aria-labelledby="compare-title">
+    <h2 id="compare-title">So sánh hạng thành viên</h2>
+    <div class="tier-compare">
+        @foreach (var t in Model.Tiers)
+        {
+            var current = u != null && u.Tier == t.Tier;
+            <article class="tier-col @(current ? "is-current" : null)" aria-labelledby="tier-@t.Tier">
+                @if (current)
+                {
+                    <span class="tier-col-badge">Hạng của bạn</span>
+                }
+                <h3 class="tier-col-name" id="tier-@t.Tier">@t.Label</h3>
+                <dl>
+                    <div><dt>Chi tiêu 12 tháng gần nhất</dt><dd>@(t.MinSpend == 0 ? "Đăng ký là có" : "Từ " + Fmt.Money(t.MinSpend))</dd></div>
+                    <div><dt>Tích điểm</dt><dd><span class="num">@t.EarnPercent%</span> số tiền thanh toán</dd></div>
+                    <div><dt>Quà sinh nhật</dt><dd>Voucher <span class="money">@Fmt.Money(t.BirthdayAmount)</span></dd></div>
+                    <div><dt>Đổi điểm</dt><dd>1 điểm = <span class="money">@Fmt.Money(r.PointValueVnd)</span></dd></div>
+                </dl>
+            </article>
+        }
+    </div>
+</section>
+
+<section class="site-section" aria-labelledby="rules-title">
+    <h2 id="rules-title">Thể lệ</h2>
+    <div class="accordion-ui">
+        <details open>
+            <summary>Tích điểm</summary>
+            <div class="accordion-ui-body">
+                <ul>
+                    <li>Mỗi hóa đơn đặt vé online hoặc mua tại quầy có tra mã thành viên được cộng điểm khi hoàn tất.</li>
+                    <li>Điểm tính trên phần trả bằng tiền mặt, chuyển khoản hoặc ví: số tiền × phần trăm theo hạng (@string.Join(", ", Model.Tiers.Select(t => $"{t.Label} {t.EarnPercent}%"))) rồi chia cho <span class="money">@Fmt.Money(r.PointValueVnd)</span>, làm tròn xuống. Phần trả bằng điểm hoặc voucher không được tính.</li>
+                    <li>Hóa đơn bị hủy thì điểm đã cộng cho hóa đơn đó bị thu hồi.</li>
+                </ul>
+            </div>
+        </details>
+        <details>
+            <summary>Đổi điểm</summary>
+            <div class="accordion-ui-body">
+                <ul>
+                    <li>1 điểm có giá trị <span class="money">@Fmt.Money(r.PointValueVnd)</span>, dùng để trừ vào hóa đơn khi đặt vé online hoặc mua tại quầy.</li>
+                    <li>Mỗi hóa đơn được trả bằng điểm tối đa <span class="num">@r.MaxPointsRedeemPercent%</span> giá trị hóa đơn.</li>
+                    <li>Tại quầy, bạn đọc mã xác nhận 6 số ở trang Tài khoản cho thu ngân để dùng điểm.</li>
+                </ul>
+            </div>
+        </details>
+        <details>
+            <summary>Hạng thành viên</summary>
+            <div class="accordion-ui-body">
+                <ul>
+                    <li>Hạng được xét lại mỗi lần cộng điểm, theo tổng chi tiêu 12 tháng gần nhất: từ <span class="money">@Fmt.Money(r.TierVipSpend12Months)</span> là VIP, từ <span class="money">@Fmt.Money(r.TierVvipSpend12Months)</span> là VVIP.</li>
+                    <li>Chi tiêu 12 tháng giảm xuống dưới mức của hạng thì hạng được hạ ở lần xét kế tiếp.</li>
+                </ul>
+            </div>
+        </details>
+        <details>
+            <summary>Ví thành viên</summary>
+            <div class="accordion-ui-body">
+                <ul>
+                    <li>Ví FPoly nhận tiền hoàn khi bạn tự hủy vé đã mua online theo <a href="/policies/cancellation">chính sách hủy vé</a>.</li>
+                    <li>Số dư ví dùng để thanh toán khi đặt vé online hoặc tại quầy (đọc mã xác nhận 6 số cho thu ngân). Mọi thay đổi số dư đều có lịch sử trong tab Ví và điểm.</li>
+                </ul>
+            </div>
+        </details>
+        <details>
+            <summary>Voucher và quà sinh nhật</summary>
+            <div class="accordion-ui-body">
+                <ul>
+                    <li>Khách có ngày sinh trong tài khoản nhận một voucher sinh nhật mỗi năm vào tháng sinh nhật, giá trị theo hạng lúc tặng, không yêu cầu giá trị đơn tối thiểu, dùng một lần, hạn dùng tới hết tháng sinh nhật và ít nhất <span class="num">@r.BirthdayVoucherMinValidDays</span> ngày.</li>
+                    <li>Đổi ngày sinh nhiều lần cũng chỉ nhận tối đa một quà mỗi năm. Tài khoản bị khóa không nhận quà.</li>
+                    @foreach (var term in VoucherAdminRules.CommonTerms)
+                    {
+                        <li>@term</li>
+                    }
+                </ul>
+            </div>
+        </details>
+    </div>
+</section>

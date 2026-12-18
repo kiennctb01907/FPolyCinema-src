@@ -1,0 +1,85 @@
+@model EnrollVm
+@* Đăng ký khuôn mặt /kiosk/attendance/enroll (UI P13, SPEC 3.20-02..04): trên máy chấm công, quản lý ca hoặc quản lý rạp đang đăng nhập làm người chứng kiến.
+   Chọn nhân viên → nhân viên tự đọc và tích đồng ý → lấy 3 mẫu, mỗi mẫu có thử thách sự sống → máy chủ kiểm và lưu mẫu đã mã hóa. *@
+@{
+    Layout = "_LayoutDisplay";
+    ViewData["Title"] = "Đăng ký khuôn mặt";
+    var p = Model.Page;
+}
+@if (p == null)
+{
+    <partial name="_NotKiosk" />
+}
+else
+{
+    <div class="kiosk" data-kiosk="enroll" data-photo-max-kb="@Model.Rules.FacePhotoMaxKb" data-samples="@Model.Rules.FaceSamplesPerEnrollment">
+        <header class="kiosk-head">
+            <div>
+                <p class="kiosk-cinema">Đăng ký khuôn mặt · @p.CinemaName</p>
+                <p class="kiosk-device"><i class="bi bi-person-check" aria-hidden="true"></i> Người chứng kiến: @p.Witness.FullName · máy @p.Kiosk.Name</p>
+            </div>
+            <a class="btn btn-ghost" href="/kiosk/attendance"><i class="bi bi-arrow-left" aria-hidden="true"></i>Về máy chấm công</a>
+        </header>
+
+        <section class="kiosk-body" data-enroll-pick aria-labelledby="enroll-pick-title">
+            <h1 class="kiosk-title" id="enroll-pick-title">Chọn nhân viên cần đăng ký</h1>
+            @if (p.Staff.Count == 0)
+            {
+                <p class="kiosk-note">Rạp chưa có nhân viên nào khác đang làm.</p>
+            }
+            else
+            {
+                <div class="kiosk-grid">
+                    @foreach (var c in p.Staff)
+                    {
+                        <button type="button" class="kiosk-card" data-user="@c.UserId" data-name="@c.Name">
+                            <span class="kiosk-card-name">@c.Name</span>
+                            <span class="kiosk-card-sub">@StatusDisplay.RoleLabel(c.Role) · @(c.Enrolled ? "Đã đăng ký, làm lại sẽ thay mẫu cũ" : "Chưa đăng ký")</span>
+                        </button>
+                    }
+                </div>
+            }
+            <p class="kiosk-note">Bạn không tự đăng ký cho chính mình ở đây: nhờ một quản lý khác làm người chứng kiến.</p>
+        </section>
+
+        <section class="kiosk-body kiosk-consent" data-enroll-consent hidden aria-labelledby="enroll-consent-title">
+            <h1 class="kiosk-title" id="enroll-consent-title">Đồng ý xử lý dữ liệu khuôn mặt · <span data-face-who></span></h1>
+            <p class="kiosk-note">Mời nhân viên tự đọc và tự quyết định. Nội dung bản @p.ConsentVersion.</p>
+            <dl class="face-consent">
+                @foreach (var (title, body) in p.Consent) { <dt>@title</dt><dd>@body</dd> }
+            </dl>
+            <div class="form-check kiosk-check">
+                <input class="form-check-input" type="checkbox" id="enroll-consent" name="consent" value="true" data-enroll-agree />
+                <label class="form-check-label" for="enroll-consent">Tôi đã đọc và đồng ý</label>
+            </div>
+            <div class="field-error" data-consent-error hidden>Nhân viên cần tự đọc và tích "Tôi đã đọc và đồng ý" trước khi lấy mẫu.</div>
+            <div class="kiosk-actions">
+                <button type="button" class="btn btn-primary btn-xl" data-enroll-start><i class="bi bi-camera" aria-hidden="true"></i>Bắt đầu lấy mẫu</button>
+                <button type="button" class="btn btn-secondary btn-xl" data-enroll-back><i class="bi bi-x-lg" aria-hidden="true"></i>Không đồng ý</button>
+            </div>
+        </section>
+
+        <section class="kiosk-body" data-kiosk-camera hidden aria-labelledby="enroll-cam-title">
+            <h1 class="kiosk-title" id="enroll-cam-title">Lấy mẫu khuôn mặt · <span data-face-who></span></h1>
+            <ol class="face-dots" aria-label="Mẫu đã lấy">
+                @for (int i = 1; i <= Model.Rules.FaceSamplesPerEnrollment; i++) { <li data-face-dot><span class="visually-hidden">Mẫu @i</span></li> }
+            </ol>
+            <partial name="_Camera" />
+            <button type="button" class="btn btn-secondary btn-xl" data-face-cancel><i class="bi bi-x-lg" aria-hidden="true"></i>Hủy</button>
+        </section>
+
+        <section class="gate-result kiosk-result" data-kiosk-result hidden aria-live="assertive" aria-atomic="true">
+            <i class="bi kiosk-result-icon" data-result-icon aria-hidden="true"></i>
+            <p class="kiosk-result-title" data-result-title></p>
+            <p class="kiosk-result-sub" data-result-sub></p>
+            <ul class="kiosk-result-reasons" data-result-reasons></ul>
+            <div class="kiosk-actions">
+                <button type="button" class="btn btn-secondary btn-xl" data-result-retry hidden><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Làm lại</button>
+                <button type="button" class="btn btn-ghost btn-xl" data-result-back><i class="bi bi-people" aria-hidden="true"></i>Đăng ký người khác</button>
+            </div>
+        </section>
+    </div>
+}
+@section Scripts {
+    <script type="module" src="~/js/pages/face.js" asp-append-version="true"></script>
+}

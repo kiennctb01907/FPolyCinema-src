@@ -1,0 +1,692 @@
+@model StyleGuideVm
+@{
+    var p = ViewData["SgPrefix"] as string ?? "sg";
+    string Id(string s) => p + "-" + s;
+    var tones = new[] { "primary", "success", "warning", "danger", "info" };
+}
+
+@* ---------------------------------------------------------------- Token màu *@
+<div class="sg-block">
+    <h3>Màu (token)</h3>
+    <p class="sg-note">Chỉ dùng biến trong tokens.css. Nút chính của quản trị và POS màu xanh dương; màu đỏ thương hiệu chỉ cho logo và nút chính của web khách.</p>
+    <div class="sg-grid">
+        @foreach (var t in new[] { "--bg", "--surface", "--surface-2", "--border", "--text", "--text-muted", "--primary", "--success", "--warning", "--danger", "--info", "--brand-red", "--brand-gold" })
+        {
+            <div class="sg-swatch"><div class="chip" style="--sw: var(@t)"></div><div class="meta">@t</div></div>
+        }
+    </div>
+</div>
+
+@* ---------------------------------------------------------------- Chữ *@
+<div class="sg-block">
+    <h3>Chữ</h3>
+    <p class="sg-note">Be Vietnam Pro 400, 500, 600, 700; line-height tối thiểu 1.4; tiền, giờ, số lượng dùng tabular-nums.</p>
+    <p class="fs-4 fw-bold mb-1">Tiêu đề lớn – Phim hay cuối tuần</p>
+    <p class="fw-semibold mb-1">Đậm 600 – Suất chiếu 19:30 hôm nay</p>
+    <p class="fw-500 mb-1">Đậm 500 – Ghế G7, phòng 3</p>
+    <p class="mb-1">Thường 400 – Tiếng Việt đủ dấu: Ặ Ỷ Ữ Ộ ẫ ở ự ỳ.</p>
+    <p class="text-muted small mb-1">Chữ phụ 12px màu muted – cập nhật lúc @Fmt.DateTime(Model.Now)</p>
+    <p class="num mb-0">Số đơn sắc: 1.234.000 ₫ · 19:30 · 08 ghế · @Fmt.WeekdayDate(Model.Now) · @Fmt.Duration(125)</p>
+</div>
+
+@* ---------------------------------------------------------------- Nút *@
+<div class="sg-block">
+    <h3>Nút</h3>
+    <p class="sg-note">Các kiểu primary, secondary (viền), ghost, danger, success; trạng thái thường, hover, đang xử lý (spinner thay icon, khóa nút, giữ nguyên rộng), bị khóa (có lý do).</p>
+    @foreach (var (cls, label) in new[] { ("btn-primary", "Lưu"), ("btn-secondary", "Xuất CSV"), ("btn-ghost", "Hủy"), ("btn-danger", "Xóa"), ("btn-success", "Duyệt") })
+    {
+        <div class="sg-row">
+            <span class="sg-cap w-100">@cls</span>
+            <button type="button" class="btn @cls"><i class="bi bi-check2" aria-hidden="true"></i>@label</button>
+            <button type="button" class="btn @cls is-hover"><i class="bi bi-check2" aria-hidden="true"></i>@label (hover)</button>
+            <button type="button" class="btn @cls is-busy" disabled aria-busy="true"><span class="spinner-border" aria-hidden="true"></span><i class="bi bi-check2" aria-hidden="true"></i>Đang xử lý</button>
+            <span class="d-inline-block" tabindex="0" data-bs-toggle="tooltip" title="Ví dụ lý do: bạn chưa chọn ghế nào.">
+                <button type="button" class="btn @cls" disabled><i class="bi bi-check2" aria-hidden="true"></i>@label (bị khóa)</button>
+            </span>
+        </div>
+    }
+    <div class="sg-row mt-4">
+        <span class="sg-cap w-100">Cỡ: 32, 40, 48, 56px; nút thanh toán POS 64px</span>
+        <button type="button" class="btn btn-secondary btn-sm">32px</button>
+        <button type="button" class="btn btn-secondary">40px</button>
+        <button type="button" class="btn btn-secondary btn-lg">48px</button>
+        <button type="button" class="btn btn-secondary btn-xl">56px</button>
+        <button type="button" class="btn btn-primary btn-pay"><i class="bi bi-cash-coin" aria-hidden="true"></i>Tiền mặt <kbd>F4</kbd></button>
+    </div>
+    <div class="sg-row">
+        <span class="sg-cap w-100">Nút chỉ có icon (có aria-label và tooltip)</span>
+        <button type="button" class="btn btn-ghost btn-icon btn-sm" aria-label="Sửa" data-bs-toggle="tooltip" title="Sửa"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+        <button type="button" class="btn btn-ghost btn-icon" aria-label="Xóa" data-bs-toggle="tooltip" title="Xóa"><i class="bi bi-trash" aria-hidden="true"></i></button>
+        <button type="button" class="btn btn-secondary" data-sg-busy><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Bấm để thử đang xử lý</button>
+    </div>
+</div>
+
+@* ---------------------------------------------------------------- Ô nhập *@
+<div class="sg-block">
+    <h3>Ô nhập</h3>
+    <p class="sg-note">Cao 40px (POS 48px); nhãn ở trên 14px đậm 500; chữ trợ giúp 12px muted; lỗi 13px màu danger có icon ngay dưới ô; trường bắt buộc có dấu *.</p>
+    <div class="row g-4">
+        <div class="col-12 col-md-6 col-xl-4">
+            <label class="form-label" for="@Id("in-normal")">Họ tên <span class="req" aria-hidden="true">*</span></label>
+            <input class="form-control" id="@Id("in-normal")" placeholder="Nguyễn Văn An" />
+            <div class="form-text">Ghi đầy đủ họ và tên như trên giấy tờ.</div>
+        </div>
+        <div class="col-12 col-md-6 col-xl-4">
+            <label class="form-label" for="@Id("in-error")">Email <span class="req" aria-hidden="true">*</span></label>
+            <input class="form-control is-invalid" id="@Id("in-error")" value="khach@@" aria-invalid="true" aria-describedby="@Id("in-error-msg")" />
+            <div class="field-error" id="@Id("in-error-msg")">Email chưa đúng định dạng, ví dụ ten@gmail.com.</div>
+        </div>
+        <div class="col-12 col-md-6 col-xl-4">
+            <label class="form-label" for="@Id("in-disabled")">Rạp</label>
+            <input class="form-control" id="@Id("in-disabled")" value="FPoly Cinema Hà Nội" disabled aria-describedby="@Id("in-disabled-why")" />
+            <div class="form-text" id="@Id("in-disabled-why")">Bị khóa: tài khoản gắn với một rạp.</div>
+        </div>
+        <div class="col-12 col-md-6 col-xl-4">
+            <label class="form-label" for="@Id("in-money")">Giá bán (ô tiền)</label>
+            <div class="input-money"><input class="form-control" id="@Id("in-money")" inputmode="numeric" data-money="@Id("in-money-raw")" value="125.000" /></div>
+            <input type="hidden" id="@Id("in-money-raw")" value="125000" />
+            <div class="form-text">Tự chấm phân cách hàng nghìn, hậu tố ₫.</div>
+        </div>
+        <div class="col-12 col-md-6 col-xl-4">
+            <label class="form-label" for="@Id("in-date")">Ngày chiếu</label>
+            <div class="date-field"><input type="date" class="form-control" id="@Id("in-date")" value="@Model.Now.ToString("yyyy-MM-dd")" /><span class="date-display" aria-hidden="true"></span></div>
+            <div class="form-text">Ô ngày gốc, hiển thị dd/MM/yyyy.</div>
+        </div>
+        <div class="col-12 col-md-6 col-xl-4">
+            <label class="form-label" for="@Id("in-select")">Loại đồ uống</label>
+            <select class="form-select" id="@Id("in-select")"><option>Combo</option><option>Bắp rang</option><option>Nước uống</option></select>
+        </div>
+        <div class="col-12 col-md-6 col-xl-4">
+            <label class="form-label" for="@Id("in-pw")">Mật khẩu (hiện, ẩn, độ mạnh)</label>
+            <div class="input-password">
+                <input type="password" class="form-control" id="@Id("in-pw")" value="Rap2026" data-pw-meter="@Id("meter")" />
+                <button type="button" class="btn-toggle-pw" aria-label="Hiện mật khẩu" aria-pressed="false" aria-controls="@Id("in-pw")"><i class="bi bi-eye" aria-hidden="true"></i></button>
+            </div>
+            <div class="pw-meter" id="@Id("meter")" data-score="0" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+            <div class="pw-meter-label" id="@Id("meter")-label"></div>
+        </div>
+        <div class="col-12 col-md-6 col-xl-4">
+            <span class="form-label d-block" id="@Id("otp-l")">Mã OTP 6 ô (dán được cả chuỗi)</span>
+            <input type="hidden" id="@Id("otp")" />
+            <div class="otp-inputs" data-otp="@Id("otp")" role="group" aria-labelledby="@Id("otp-l")">
+                @for (int i = 0; i < 6; i++)
+                {
+                    <input class="form-control" data-otp-cell inputmode="numeric" maxlength="@(i == 0 ? 6 : 1)" aria-label="Chữ số thứ @(i + 1)" />
+                }
+            </div>
+        </div>
+        <div class="col-12 col-md-6 col-xl-4 pos-ui">
+            <label class="form-label" for="@Id("in-pos")">Ô nhập POS (48px)</label>
+            <input class="form-control" id="@Id("in-pos")" placeholder="Quét mã hoặc nhập mã thành viên" />
+        </div>
+    </div>
+</div>
+
+@* ---------------------------------------------------------------- Công tắc Active *@
+<div class="sg-block">
+    <h3>Công tắc Active</h3>
+    <p class="sg-note">Bật tắt ngay tại chỗ, đổi trạng thái lạc quan; nếu lỗi thì trả về như cũ và báo bằng toast.</p>
+    <div class="sg-row">
+        <label class="form-check form-switch active-switch"><input class="form-check-input" type="checkbox" role="switch" checked data-active-url="/dev/style-guide/ok" aria-label="Ví dụ công tắc lưu được" /><span data-active-label>Đang hoạt động</span></label>
+        <label class="form-check form-switch active-switch"><input class="form-check-input" type="checkbox" role="switch" checked data-active-url="/dev/style-guide/fail" aria-label="Ví dụ công tắc gặp lỗi" /><span data-active-label>Đang hoạt động</span></label>
+        <span class="sg-cap mb-0">← công tắc thứ hai luôn lỗi để thử trả về như cũ</span>
+        <label class="form-check form-switch active-switch is-busy"><input class="form-check-input" type="checkbox" role="switch" aria-label="Ví dụ công tắc đang lưu" /><span>Ngưng (đang lưu)</span></label>
+        <span class="d-inline-block" tabindex="0" data-bs-toggle="tooltip" title="Bạn không thể tự khóa tài khoản mình đang đăng nhập.">
+            <label class="form-check form-switch active-switch"><input class="form-check-input" type="checkbox" role="switch" checked disabled aria-label="Ví dụ công tắc bị khóa" /><span>Bị khóa (có lý do)</span></label>
+        </span>
+    </div>
+</div>
+
+@* ---------------------------------------------------------------- Nhãn *@
+<div class="sg-block">
+    <h3>Nhãn</h3>
+    <p class="sg-note">Trạng thái dạng viên thuốc 12px (nhãn tiếng Việt từ StatusDisplay); nhãn tuổi bo góc 6px, chữ --age-fg (C chữ trắng), có tooltip giải thích; định dạng phòng và ngôn ngữ dạng viền.</p>
+    <div class="sg-row">
+        @foreach (var v in new[] { BillStatus.Waiting, BillStatus.Finish, BillStatus.Cancel })
+        {
+            <partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.Bill, v))" />
+        }
+        @foreach (var v in new[] { FnbStatus.PendingPickup, FnbStatus.Preparing, FnbStatus.ReadyForPickup, FnbStatus.Fulfilled })
+        {
+            <partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.Fnb, v))" />
+        }
+        <partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.Active, "false"))" />
+    </div>
+    <div class="sg-row">
+        @foreach (var r in new[] { AgeRating.P, AgeRating.K, AgeRating.T13, AgeRating.T16, AgeRating.T18, AgeRating.C })
+        {
+            <partial name="_AgeBadge" model="@(new AgeBadgeVm(r))" />
+        }
+        <partial name="_AgeBadge" model="@(new AgeBadgeVm(AgeRating.T16, ShowExplanation: true))" />
+    </div>
+    <div class="sg-row">
+        @foreach (var f in new[] { AuditoriumFormat.F2D, AuditoriumFormat.F3D, AuditoriumFormat.IMAX, AuditoriumFormat.F4DX })
+        {
+            <span class="outline-badge">@f</span>
+        }
+        @foreach (var l in LanguageFormat.All)
+        {
+            <span class="outline-badge">@StatusDisplay.Of(StatusDisplay.Language, l).Label</span>
+        }
+    </div>
+</div>
+
+@* ---------------------------------------------------------------- Thẻ phim *@
+<div class="sg-block">
+    <h3>Thẻ phim</h3>
+    <p class="sg-note">Poster 2:3 bo góc 10px, nhãn tuổi góc trên trái, tên tối đa 2 dòng, dòng phụ "thể loại · thời lượng", nút "Đặt vé" dạng viền (btn-book, tô đặc khi rê chuột lên thẻ, UI U5-44); hover nâng 2px. Thẻ cuối là ví dụ tên dài khoảng 40 ký tự, không có poster; ô "Xem tất cả" cuối lưới trang chủ (UI C1-08).</p>
+    <div class="row g-4 row-cols-2 row-cols-md-3 row-cols-xl-5">
+        @foreach (var m in Model.Movies)
+        {
+            <div class="col"><partial name="_MovieCard" model="m" /></div>
+        }
+        <div class="col">
+            <a class="movie-more-tile" href="/movies">
+                <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>
+                <span class="fw-semibold">Xem tất cả</span>
+                <span class="small text-muted">9 phim đang chiếu</span>
+            </a>
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 mt-3">
+        <a class="btn btn-book" href="/movies"><i class="bi bi-ticket-perforated" aria-hidden="true"></i>Đặt vé</a>
+        <button type="button" class="btn btn-book" disabled><i class="bi bi-ticket-perforated" aria-hidden="true"></i>Đặt vé (bị khóa)</button>
+    </div>
+</div>
+
+@* ---------------------------------------------------------------- Web khách mở rộng (UI C2-11, C2-12, C9, C10, C11) *@
+<div class="sg-block">
+    <h3>Điểm đánh giá, chọn sao, phân bố sao, thẻ rạp, accordion, mục lục chính sách</h3>
+    <p class="sg-note">Chip điểm "★ 4,3" (góc dưới trái poster hoặc cạnh tên phim); hàng sao chỉ đọc có nửa sao; chọn sao là nhóm nút radio dùng bàn phím; thanh phân bố 5→1 sao;
+       thẻ rạp và chip phòng; thẻ hạng thành viên có viền nhấn ở hạng hiện tại; accordion dùng details/summary; mục lục dính của trang chính sách.</p>
+    <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
+        <span class="score-chip"><i class="bi bi-star-fill" aria-hidden="true"></i>4,3</span>
+        <span class="score-chip score-chip-inline"><i class="bi bi-star-fill" aria-hidden="true"></i>4,3<span class="score-chip-count">· 28 đánh giá</span></span>
+        <partial name="_Stars" model="3.5m" />
+        <div class="star-input">
+            @for (var i = 1; i <= 5; i++)
+            {
+                <input type="radio" class="visually-hidden" name="@Id("star")" id="@Id("star-" + i)" value="@i" checked="@(i == 4)" />
+                <label for="@Id("star-" + i)" class="@(i <= 4 ? "is-on" : null)" title="@ReviewRules.RatingLabels[i]"><i class="bi bi-star-fill" aria-hidden="true"></i><span class="visually-hidden">@i sao</span></label>
+            }
+            <span class="star-input-text">Hay</span>
+        </div>
+    </div>
+    <div class="row g-4 mb-4">
+        <div class="col-12 col-md-4">
+            <ul class="rating-bars" aria-label="Ví dụ phân bố số sao">
+                @foreach (var (star, pct, count) in new[] { (5, 60, 12), (4, 25, 5), (3, 10, 2), (2, 5, 1), (1, 0, 0) })
+                {
+                    <li><span class="rating-bars-label">@star <i class="bi bi-star-fill" aria-hidden="true"></i></span><span class="rating-bar"><span class="rating-bar-fill" style="--pct: @pct%"></span></span><span class="rating-bars-count num">@count</span></li>
+                }
+            </ul>
+        </div>
+        <div class="col-12 col-md-8">
+            <ul class="review-list">
+                <li class="review-item">
+                    <div class="review-item-head"><strong class="review-item-name">Hà N.</strong><partial name="_Stars" model="5m" /><span class="status-badge tone-success"><i class="bi bi-patch-check" aria-hidden="true"></i>Đã xem tại rạp</span></div>
+                    <p class="review-item-meta">06/11/2026 · đã sửa</p>
+                    <p class="review-item-text">Ví dụ nhận xét: kịch bản chặt chẽ, diễn viên nhập vai tốt.</p>
+                </li>
+            </ul>
+        </div>
+    </div>
+    <div class="row g-4 mb-4">
+        <div class="col-12 col-lg-6">
+            <article class="cinema-card">
+                <h4 class="cinema-card-title">Ví dụ rạp</h4>
+                <ul class="cinema-facts"><li><i class="bi bi-geo-alt" aria-hidden="true"></i><span>Địa chỉ ví dụ</span></li><li><i class="bi bi-clock" aria-hidden="true"></i><span>Mở cửa từ 06:00 hằng ngày</span></li></ul>
+                <ul class="format-chips"><li class="outline-badge">2D</li><li class="outline-badge">IMAX</li></ul>
+                <ul class="room-chips"><li class="room-chip"><strong>Phòng 1</strong> · 2D · <span class="num">120</span> ghế</li></ul>
+            </article>
+        </div>
+        <div class="col-12 col-lg-6">
+            <div class="tier-compare">
+                <article class="tier-col"><h4 class="tier-col-name">Thành viên</h4></article>
+                <article class="tier-col is-current"><span class="tier-col-badge">Hạng của bạn</span><h4 class="tier-col-name">VIP</h4></article>
+            </div>
+        </div>
+    </div>
+    <div class="row g-4">
+        <div class="col-12 col-lg-4">
+            <nav class="policy-toc" aria-label="Ví dụ mục lục"><h4 class="h6">Mục lục</h4><ol><li><a href="#@Id("toc")">Thông tin người bán</a></li><li><a href="#@Id("toc")">Giá vé</a></li></ol></nav>
+        </div>
+        <div class="col-12 col-lg-8" id="@Id("toc")">
+            <div class="accordion-ui">
+                <details open><summary>Câu hỏi ví dụ đang mở</summary><div class="accordion-ui-body"><p>Câu trả lời ví dụ.</p></div></details>
+                <details><summary>Câu hỏi ví dụ đang đóng</summary><div class="accordion-ui-body"><p>Câu trả lời ví dụ.</p></div></details>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* ---------------------------------------------------------------- Thẻ KPI *@
+<div class="sg-block">
+    <h3>Thẻ KPI</h3>
+    <p class="sg-note">Ví dụ: icon trong vòng tròn màu nhạt; nhãn 13px muted; giá trị 28px đậm 600; chip tăng hoặc giảm so với kỳ trước.</p>
+    <div class="row g-4">
+        <div class="col-12 col-md-4"><partial name="_KpiCard" model="@(new KpiCardVm("bi-cash-stack", "Doanh thu hôm nay", Fmt.Money(38_450_000), 12.5m, "success"))" /></div>
+        <div class="col-12 col-md-4"><partial name="_KpiCard" model="@(new KpiCardVm("bi-ticket-perforated", "Vé đã bán", Fmt.Number(412), -4.2m, "info"))" /></div>
+        <div class="col-12 col-md-4"><partial name="_KpiCard" model="@(new KpiCardVm("bi-people", "Tỷ lệ lấp đầy", "63%", null, "warning"))" /></div>
+    </div>
+</div>
+
+@* ---------------------------------------------------------------- Thẻ món *@
+<div class="sg-block">
+    <h3>Thẻ món bắp nước</h3>
+    <p class="sg-note">Ảnh 1:1, tên, giá, bộ tăng giảm (− số +) nút 40px (POS 48px); hết hàng có lớp phủ "Tạm hết".</p>
+    <div class="row g-4 row-cols-2 row-cols-md-4">
+        @foreach (var f in Model.Foods)
+        {
+            <div class="col"><partial name="_FoodCard" model="f" /></div>
+        }
+        @if (Model.Foods.Count > 0)
+        {
+            <div class="col pos-ui"><partial name="_FoodCard" model="@(Model.Foods[0] with { Quantity = 1 })" /></div>
+        }
+    </div>
+</div>
+
+@* ---------------------------------------------------------------- Bảng dữ liệu *@
+<div class="sg-block">
+    <h3>Bảng dữ liệu</h3>
+    <p class="sg-note">Tiêu đề cột 13px đậm 600 muted; dòng cao 48px, đổi nền khi hover; số canh phải; trạng thái bằng nhãn; cột thao tác bên phải dùng nút icon có tooltip; tiêu đề dính khi cuộn; phân trang "1–20 trên 135"; điện thoại chuyển thành danh sách thẻ.</p>
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr><th scope="col">Món</th><th scope="col">Loại</th><th scope="col" class="num">Giá bán</th><th scope="col">Trạng thái</th><th scope="col" class="col-actions">Thao tác</th></tr></thead>
+            <tbody>
+                @foreach (var r in Model.SampleTable.Items)
+                {
+                    <tr>
+                        <td class="cell-title"><div class="d-flex align-items-center gap-3"><img class="thumb" src="@(r.Drink.Image ?? "/img/placeholder-food.svg")" width="40" height="40" alt="" loading="lazy" onerror="this.onerror=null;this.src='/img/placeholder-food.svg'" /><span class="cell-main">@r.Drink.Name</span></div></td>
+                        <td data-label="Loại">@r.CategoryName</td>
+                        <td class="num money" data-label="Giá bán">@Fmt.Money(r.Drink.Price)</td>
+                        <td data-label="Trạng thái"><partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.Active, r.Drink.Active ? "true" : "false"))" /></td>
+                        <td class="col-actions"><a class="btn btn-ghost btn-icon btn-sm" href="/admin/drinks/@r.Drink.Id" aria-label="Xem @r.Drink.Name" data-bs-toggle="tooltip" title="Xem chi tiết"><i class="bi bi-eye" aria-hidden="true"></i></a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Pagination" model="@(new PaginationVm { Page = 1, PageCount = Model.SampleTable.PageCount, Label = Model.SampleTable.Label, UrlFor = n => "/admin/drinks?page=" + n })" />
+</div>
+
+@* ---------------------------------------------------------------- Thanh lọc, đầu trang *@
+<div class="sg-block">
+    <h3>Thanh lọc</h3>
+    <p class="sg-note">Ô tìm có icon và nút xóa (tìm sau 300ms ngừng gõ, giữ trên query string); chọn trạng thái; khoảng ngày với mốc nhanh; nút "Xóa bộ lọc".</p>
+    <partial name="_FilterBar" model="@(new FilterBarVm { SearchValue = "bắp", Selects = new() { new FilterSelect("status", "Trạng thái", new List<(string, string)> { ("active", "Đang hoạt động"), ("inactive", "Ngưng") }, null) }, ShowDateRange = true })" />
+</div>
+<div class="sg-block">
+    <h3>Đầu trang (_PageHeader)</h3>
+    <p class="sg-note">Breadcrumb, tiêu đề 24px đậm 600, mô tả 14px muted, các nút bên phải (tối đa một nút primary).</p>
+    @{
+        var ph = new PageHeaderVm { Title = "Đồ uống", Description = "Món bắp nước và combo bán tại quầy và trên web.", Crumbs = new() { new("Kho bắp nước", "#"), new("Đồ uống") } };
+        ph.Actions = @<text><button type="button" class="btn btn-secondary"><i class="bi bi-download" aria-hidden="true"></i>Xuất CSV</button><button type="button" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm món</button></text>;
+    }
+    <div class="sg-pageheader"><partial name="_PageHeader" model="ph" /></div>
+</div>
+
+@* ---------------------------------------------------------------- Stepper *@
+<div class="sg-block">
+    <h3>Stepper 4 bước</h3>
+    <p class="sg-note">Số trong vòng tròn, bước hiện tại màu primary, bước đã xong có dấu ✓; điện thoại hiện gọn "Bước 2/4 · Chọn ghế".</p>
+    <partial name="_Stepper" model="@(new StepperVm { Steps = new() { "Chọn suất", "Chọn ghế", "Bắp nước và ưu đãi", "Thanh toán" }, Current = 2 })" />
+    <partial name="_Stepper" model="@(new StepperVm { Steps = new() { "Chọn suất", "Chọn ghế", "Bắp nước và ưu đãi", "Thanh toán" }, Current = 4 })" />
+</div>
+
+@* ---------------------------------------------------------------- Toast, hộp xác nhận, PIN *@
+<div class="sg-block">
+    <h3>Toast</h3>
+    <p class="sg-note">Góc phải trên (điện thoại: giữa phía trên); 4 loại; tự ẩn sau 4 giây (lỗi 6 giây); hiện tối đa 3 cái.</p>
+    <div class="sg-row">
+        <button type="button" class="btn btn-secondary" data-sg-toast="success">Thành công</button>
+        <button type="button" class="btn btn-secondary" data-sg-toast="held">Thành công: giữ ghế</button>
+        <button type="button" class="btn btn-secondary" data-sg-toast="error">Lỗi</button>
+        <button type="button" class="btn btn-secondary" data-sg-toast="warning">Cảnh báo</button>
+        <button type="button" class="btn btn-secondary" data-sg-toast="info">Thông tin</button>
+        <button type="button" class="btn btn-ghost" data-sg-toast="many">Hiện 5 toast liên tiếp (giữ 3)</button>
+    </div>
+</div>
+<div class="sg-block">
+    <h3>Hộp xác nhận</h3>
+    <p class="sg-note">Tiêu đề, nội dung, danh sách hậu quả, hai nút Hủy và Xác nhận; giữ focus bên trong, Esc để đóng; thao tác hàng loạt nguy hiểm phải gõ lại mã.</p>
+    <div class="sg-row">
+        <button type="button" class="btn btn-secondary" data-sg-confirm="normal">Xác nhận thường</button>
+        <button type="button" class="btn btn-secondary" data-sg-confirm="danger">Xóa có hậu quả</button>
+        <button type="button" class="btn btn-secondary" data-sg-confirm="code">Hàng loạt: gõ lại mã</button>
+    </div>
+</div>
+<div class="sg-block">
+    <h3>Bàn phím PIN</h3>
+    <p class="sg-note">6 chấm, phím số 3 × 4 cỡ 64px; nhập sai thì rung và báo số lần còn lại, hoặc thời gian bị khóa. Ví dụ: PIN đúng là 135790, sai 3 lần thì khóa.</p>
+    <div class="sg-row"><button type="button" class="btn btn-secondary" data-sg-pin><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>Mở bàn phím PIN</button></div>
+</div>
+
+@* ---------------------------------------------------------------- Rỗng, lỗi, skeleton *@
+<div class="sg-block">
+    <h3>Trạng thái rỗng, lỗi, đang tải</h3>
+    <p class="sg-note">Rỗng: icon 48px trong vòng tròn màu nhạt, tiêu đề, một câu, một nút. Lỗi có nút Thử lại. Skeleton nhấp nháy theo bố cục thật, chỉ hiện khi tải lâu hơn 250ms.</p>
+    <div class="row g-4">
+        <div class="col-12 col-lg-6"><div class="card-ui"><partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-receipt", Title = "Chưa có hóa đơn nào hôm nay", Text = "Hóa đơn bán tại quầy và online sẽ hiện ở đây.", ActionLabel = "Mở màn hình bán hàng", ActionUrl = "#", ActionIcon = "bi-shop" })" /></div></div>
+        <div class="col-12 col-lg-6"><div class="card-ui"><partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-calendar-x", Title = "Không có suất chiếu phù hợp", Text = "Không có suất chiếu phù hợp – thử đổi ngày hoặc bỏ bớt bộ lọc.", ActionLabel = "Xóa bộ lọc", ActionUrl = "#", ActionIcon = "bi-funnel" })" /></div></div>
+        <div class="col-12 col-lg-6"><div class="card-ui"><partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-wifi-off", Title = "Chưa tải được dữ liệu", Text = "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.", Tone = "error", IsRetry = true })" /></div></div>
+        <div class="col-12">
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <button type="button" class="btn btn-secondary" data-sg-region="/dev/style-guide/slow" data-target="@Id("region")">Tải chậm (thấy skeleton)</button>
+                <button type="button" class="btn btn-secondary" data-sg-region="/dev/style-guide/broken" data-target="@Id("region")">Tải lỗi (thấy nút Thử lại)</button>
+            </div>
+            <div data-region id="@Id("region")" data-url="/dev/style-guide/slow">
+                <div data-region-skeleton aria-hidden="true">
+                    <div class="skeleton skeleton-line w-50"></div>
+                    <div class="skeleton skeleton-line w-75"></div>
+                    <div class="skeleton skeleton-line w-25"></div>
+                </div>
+                <div data-region-content><p class="text-muted mb-0">Bấm một nút ở trên để thử vùng tải dữ liệu.</p></div>
+            </div>
+        </div>
+        <div class="col-12"><partial name="_TableSkeleton" model="@("drink")" /></div>
+    </div>
+</div>
+
+@* ---------------------------------------------------------------- Đồng hồ giữ ghế, chỉ báo kết nối *@
+<div class="sg-block">
+    <h3>Đồng hồ giữ ghế</h3>
+    <p class="sg-note">Viên thuốc mm:ss; còn ≤ 2 phút màu warning; ≤ 1 phút màu danger và nhấp nhẹ; về 0 mở hộp "Hết thời gian giữ ghế" với nút "Chọn lại".</p>
+    <div class="sg-row">
+        <partial name="_HoldTimer" model="@Model.Now.AddMinutes(9).AddSeconds(42)" />
+        <partial name="_HoldTimer" model="@Model.Now.AddSeconds(110)" />
+        <partial name="_HoldTimer" model="@Model.Now.AddSeconds(50)" />
+        <button type="button" class="btn btn-secondary btn-sm" data-sg-expire>Thử hết giờ sau 3 giây</button>
+        <span data-sg-expire-slot></span>
+    </div>
+</div>
+<div class="sg-block">
+    <h3>Chỉ báo kết nối</h3>
+    <p class="sg-note">Chấm xanh, vàng hoặc đỏ kèm chữ. Màn hình hiển thị phủ lớp "Đang kết nối lại…" khi mất kết nối thời gian thực.</p>
+    <div class="sg-row">
+        <span class="conn-indicator" data-conn-indicator data-conn-static data-state="connected"><span class="dot" aria-hidden="true"></span><span class="conn-text">Đã kết nối</span></span>
+        <span class="conn-indicator" data-conn-indicator data-conn-static data-state="reconnecting"><span class="dot" aria-hidden="true"></span><span class="conn-text">Đang kết nối lại</span></span>
+        <span class="conn-indicator" data-conn-indicator data-conn-static data-state="lost"><span class="dot" aria-hidden="true"></span><span class="conn-text">Mất kết nối</span></span>
+    </div>
+</div>
+
+@* ---------------------------------------------------------------- Tổng tiền, QR, ảnh *@
+<div class="sg-block">
+    <h3>Khối tổng tiền</h3>
+    <p class="sg-note">Ví dụ: liệt kê từng dòng, tạm tính, giảm giá; tổng 24px đậm 700 (POS 32px).</p>
+    @{
+        var ms = new MoneySummaryVm { Lines = new() { new("2 vé VIP · G7, G8", 190_000), new("Combo bắp phô mai", 95_000) }, Subtotal = 285_000, Discount = 40_000, Total = 245_000 };
+    }
+    <div class="row g-4">
+        <div class="col-12 col-md-6"><div class="card-ui card-ui-body"><partial name="_MoneySummary" model="ms" /></div></div>
+        <div class="col-12 col-md-6 pos-ui"><div class="card-ui card-ui-body"><partial name="_MoneySummary" model="ms" /></div></div>
+    </div>
+</div>
+<div class="sg-block">
+    <h3>Khối QR</h3>
+    <p class="sg-note">Nền trắng bo góc 16px, QR 240px (màn hình phụ 360px), mã ghi bên dưới, có đồng hồ đếm ngược.</p>
+    @if (Model.Qr != null)
+    {
+        <partial name="_QrBlock" model="Model.Qr" />
+    }
+</div>
+<div class="sg-block">
+    <h3>Ảnh</h3>
+    <p class="sg-note">Luôn có width, height hoặc tỉ lệ cố định, object-fit cover, loading lazy; khi lỗi chuyển sang ảnh thay thế.</p>
+    <div class="sg-row">
+        <img class="img-fixed ratio-2x3 rounded-3" src="/uploads/seed/khong-co-anh.png" width="120" height="180" loading="lazy" alt="Ví dụ ảnh poster lỗi, đã thay bằng ảnh thay thế" onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" />
+        <img class="img-fixed ratio-1x1 rounded-3" src="/uploads/seed/khong-co-anh.png" width="120" height="120" loading="lazy" alt="Ví dụ ảnh món lỗi, đã thay bằng ảnh thay thế" onerror="this.onerror=null;this.src='/img/placeholder-food.svg'" />
+    </div>
+</div>
+
+@* ---------------------------------------------------------------- Bố cục form, thông báo, thẻ thông tin (dùng ở A3, A9, C6, D2) *@
+<div class="sg-block">
+    <h3>Form thêm, sửa và thẻ thông tin</h3>
+    <p class="sg-note">Thẻ form chia phần có tiêu đề (card-section), lưới 2 cột từ 992px (form-grid), vùng kéo thả ảnh 1:1, thanh nút dính chân form; khung báo (alert-ui); danh sách chi tiết (detail-list); đầu thẻ có ảnh đại diện chữ cái đầu; danh sách thư.</p>
+    <div class="card-ui form-card">
+        <div class="form-grid cols-2 card-section">
+            <section>
+                <h4 class="card-section-title">Thông tin món</h4>
+                <p class="card-section-desc">Ví dụ phần form có tiêu đề và mô tả.</p>
+                <div class="alert-ui tone-danger" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i><div>Email hoặc mật khẩu chưa đúng. Bạn kiểm tra lại, hoặc bấm Quên mật khẩu.</div></div>
+                <div class="alert-ui tone-warning"><i class="bi bi-shield-exclamation" aria-hidden="true"></i><div>Bạn đang dùng mật khẩu được cấp. Đặt mật khẩu mới để tiếp tục.</div></div>
+                <div class="alert-ui tone-info"><i class="bi bi-envelope-check" aria-hidden="true"></i><div>Nếu email này có tài khoản, mã xác nhận đã được gửi tới hộp thư.</div></div>
+            </section>
+            <section>
+                <h4 class="card-section-title">Ảnh món</h4>
+                <p class="card-section-desc">Vùng kéo thả 1:1 (ví dụ, không tải lên).</p>
+                <div class="dropzone" aria-label="Ví dụ vùng kéo thả ảnh">
+                    <div class="dz-hint"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i><span>Kéo thả ảnh vào đây<br />hoặc bấm để chọn</span></div>
+                </div>
+            </section>
+        </div>
+        <div class="card-section">
+            <div class="profile-head mb-3">
+                <span class="avatar avatar-lg" aria-hidden="true">TQ</span>
+                <div><h4 class="card-section-title mb-1">Trần Minh Quân</h4><span class="status-badge tone-success">Quản lý rạp (quản trị)</span></div>
+            </div>
+            <dl class="detail-list">
+                <dt>Email</dt><dd>manager@@fpolycinema.vn</dd>
+                <dt>Rạp</dt><dd>Toàn chuỗi</dd>
+                <dt>Ngày tạo</dt><dd class="num">@Fmt.Date(Model.Now)</dd>
+            </dl>
+        </div>
+        <div class="form-actions-sticky">
+            <button type="button" class="btn btn-ghost">Hủy</button>
+            <button type="button" class="btn btn-primary"><i class="bi bi-check2" aria-hidden="true"></i>Lưu</button>
+        </div>
+    </div>
+    <div class="card-ui mt-4">
+        <ul class="mail-list">
+            <li><a href="/dev/mailbox" class="active"><span class="mail-subject">Mã xác nhận đặt lại mật khẩu FPoly Cinema</span><span class="mail-meta">Tới khach@@fpolycinema.vn · <span class="num">@Fmt.DateTime(Model.Now)</span></span></a></li>
+            <li><a href="/dev/mailbox"><span class="mail-subject">Mật khẩu mới của bạn tại FPoly Cinema</span><span class="mail-meta">Tới khach@@fpolycinema.vn · <span class="num">@Fmt.DateTime(Model.Now)</span></span></a></li>
+        </ul>
+    </div>
+</div>
+
+@* ---------------------------------------------------------------- Ma trận trạng thái của từng thành phần (UI D1) *@
+<div class="sg-block">
+    <h3>Trạng thái của thành phần</h3>
+    <p class="sg-note">Mỗi thành phần ở năm trạng thái: thường, hover, đang xử lý, lỗi, bị khóa (có lý do).</p>
+    <div class="table-wrap">
+        <table class="data-table sg-states">
+            <thead><tr><th scope="col">Thành phần</th><th scope="col">Thường</th><th scope="col">Hover</th><th scope="col">Đang xử lý</th><th scope="col">Lỗi</th><th scope="col">Bị khóa</th></tr></thead>
+            <tbody>
+                <tr>
+                    <td class="cell-title">Ô nhập</td>
+                    <td data-label="Thường"><input class="form-control" aria-label="Ô nhập thường" value="Combo Solo" /></td>
+                    <td data-label="Hover"><input class="form-control is-hover" aria-label="Ô nhập khi rê chuột" value="Combo Solo" /></td>
+                    <td data-label="Đang xử lý"><div class="input-busy"><input class="form-control" aria-label="Ô nhập đang kiểm tra" value="Combo Solo" disabled aria-busy="true" /><span class="spinner-border" aria-hidden="true"></span></div></td>
+                    <td data-label="Lỗi"><input class="form-control is-invalid" aria-label="Ô nhập lỗi" value="" aria-invalid="true" /><div class="field-error">Bạn chưa nhập tên món.</div></td>
+                    <td data-label="Bị khóa"><input class="form-control" aria-label="Ô nhập bị khóa" value="manager@@fpolycinema.vn" disabled /><div class="form-text">Chỉ quản lý rạp đổi được.</div></td>
+                </tr>
+                <tr>
+                    <td class="cell-title">Thẻ phim</td>
+                    @{ var mv = Model.Movies.FirstOrDefault(); }
+                    @if (mv != null)
+                    {
+                        <td data-label="Thường"><div class="sg-mini"><partial name="_MovieCard" model="@(mv with { BookUrl = "#" })" /></div></td>
+                        <td data-label="Hover"><div class="sg-mini sg-hover"><partial name="_MovieCard" model="@(mv with { BookUrl = "#" })" /></div></td>
+                        <td data-label="Đang xử lý"><div class="sg-mini sg-busy"><partial name="_MovieCard" model="@(mv with { BookUrl = "#" })" /></div></td>
+                        <td data-label="Lỗi"><div class="sg-mini"><partial name="_MovieCard" model="@(mv with { PosterUrl = "/uploads/seed/khong-co-anh.png", BookUrl = "#" })" /></div></td>
+                        <td data-label="Bị khóa"><div class="sg-mini"><partial name="_MovieCard" model="mv" /></div></td>
+                    }
+                </tr>
+                <tr>
+                    <td class="cell-title">Thẻ món</td>
+                    @{ var fd = Model.Foods.FirstOrDefault(); }
+                    @if (fd != null)
+                    {
+                        <td data-label="Thường"><div class="sg-mini"><partial name="_FoodCard" model="@(fd with { SoldOut = false })" /></div></td>
+                        <td data-label="Hover"><div class="sg-mini sg-hover"><partial name="_FoodCard" model="@(fd with { SoldOut = false })" /></div></td>
+                        <td data-label="Đang xử lý"><div class="sg-mini sg-busy-card"><partial name="_FoodCard" model="@(fd with { SoldOut = false })" /></div></td>
+                        <td data-label="Lỗi"><div class="sg-mini"><partial name="_FoodCard" model="@(fd with { Image = "/uploads/seed/khong-co-anh.png", SoldOut = false })" /></div></td>
+                        <td data-label="Bị khóa"><div class="sg-mini"><partial name="_FoodCard" model="@(fd with { SoldOut = true })" /></div></td>
+                    }
+                </tr>
+                <tr>
+                    <td class="cell-title">Dòng bảng</td>
+                    <td data-label="Thường"><span class="sg-row-sample">Bắp caramel (M) · <span class="money">59.000 ₫</span></span></td>
+                    <td data-label="Hover"><span class="sg-row-sample is-hover">Bắp caramel (M) · <span class="money">59.000 ₫</span></span></td>
+                    <td data-label="Đang xử lý"><div class="skeleton skeleton-line" aria-label="Đang tải dòng"></div></td>
+                    <td data-label="Lỗi"><button type="button" class="btn btn-secondary btn-sm" data-region-retry disabled title="Ví dụ nút Thử lại của vùng lỗi"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Thử lại</button></td>
+                    <td data-label="Bị khóa"><span class="d-inline-block" tabindex="0" data-bs-toggle="tooltip" title="Bạn không thể tự khóa tài khoản mình đang đăng nhập."><label class="form-check form-switch active-switch"><input class="form-check-input" type="checkbox" role="switch" checked disabled aria-label="Công tắc bị khóa" /><span>Đang hoạt động</span></label></span></td>
+                </tr>
+                <tr>
+                    <td class="cell-title">Thanh lọc và phân trang</td>
+                    <td data-label="Thường"><div class="search-box"><i class="bi bi-search" aria-hidden="true"></i><input class="form-control" aria-label="Tìm thường" value="bắp" /></div></td>
+                    <td data-label="Hover"><ul class="pagination"><li class="page-item"><span class="page-link is-hover">2</span></li></ul></td>
+                    <td data-label="Đang xử lý"><div class="input-busy"><input class="form-control" aria-label="Đang tìm" value="bắp" aria-busy="true" disabled /><span class="spinner-border" aria-hidden="true"></span></div></td>
+                    <td data-label="Lỗi"><div class="field-error">Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.</div></td>
+                    <td data-label="Bị khóa"><ul class="pagination"><li class="page-item disabled"><span class="page-link" aria-label="Đang ở trang đầu"><i class="bi bi-chevron-left" aria-hidden="true"></i></span></li></ul><div class="form-text">Đang ở trang đầu.</div></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@* ---------------------------------------------------------------- Thành phần Phase 3 (A4, A5, bảng giá) *@
+<div class="sg-block">
+    <h3>Tab nhóm trang, chọn ngày, nhóm ô tích</h3>
+    <p class="sg-note">Tab của nhóm trang bảng giá; chọn ngày ‹ Hôm nay › của lịch chiếu; nhóm ô tích nhiều lựa chọn (thể loại, ngôn ngữ).</p>
+    <nav class="page-tabs" aria-label="Ví dụ tab"><a href="#" class="active" aria-current="page"><i class="bi bi-tags" aria-hidden="true"></i>Bảng giá 6 chiều</a><a href="#"><i class="bi bi-people" aria-hidden="true"></i>Đối tượng ưu đãi</a><a href="#"><i class="bi bi-calendar-heart" aria-hidden="true"></i>Ngày lễ</a></nav>
+    <div class="date-nav mb-4" role="group" aria-label="Ví dụ chọn ngày">
+        <button type="button" class="btn btn-secondary btn-icon" aria-label="Ngày trước"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+        <button type="button" class="btn btn-secondary active">Hôm nay</button>
+        <button type="button" class="btn btn-secondary btn-icon" aria-label="Ngày sau"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+        <span class="date-label">@Fmt.WeekdayDate(Model.Now)/@Model.Now.Year</span>
+    </div>
+    <fieldset class="check-fieldset">
+        <legend>Bản ngôn ngữ</legend>
+        <div class="check-grid">
+            <label class="form-check"><input class="form-check-input" type="checkbox" checked /><span class="form-check-label">Phụ đề</span></label>
+            <label class="form-check"><input class="form-check-input" type="checkbox" /><span class="form-check-label">Lồng tiếng</span></label>
+            <label class="form-check"><input class="form-check-input" type="checkbox" disabled /><span class="form-check-label">Nguyên bản (bị khóa)</span></label>
+        </div>
+    </fieldset>
+</div>
+
+<div class="sg-block">
+    <h3>Lỗi chặn và cảnh báo của suất chiếu</h3>
+    <p class="sg-note">Lỗi đỏ chặn lưu, cảnh báo vàng vẫn lưu được; luôn có icon kèm chữ. Thanh số ghế đã bán dùng biến CSS --pct.</p>
+    <ul class="issue-list mb-3">
+        <li class="tone-danger"><i class="bi bi-x-octagon" aria-hidden="true"></i><span>Phòng 2 đã có suất 19:00–21:25 (gồm thời gian dọn phòng). Suất mới phải bắt đầu từ 21:25.</span></li>
+        <li class="tone-warning"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>Cảnh báo: Phim K kết thúc lúc 22:10, từ 22:00 trở đi: trẻ em dưới 13 tuổi không vào được suất này.</span></li>
+    </ul>
+    <div class="issue-ok mb-3"><i class="bi bi-check-circle" aria-hidden="true"></i><span>Suất hợp lệ, không có cảnh báo.</span></div>
+    <span class="sold-meter"><span>42/120</span><span class="bar" aria-hidden="true"><span style="--pct: 35%"></span></span></span>
+</div>
+
+<div class="sg-block">
+    <h3>Công cụ thiết kế phòng và heatmap điểm ghế</h3>
+    <p class="sg-note">Công cụ tô (đang chọn, thường, bị khóa); ô lưới thiết kế; thang heatmap 0–39, 40–59, 60–74, 75–89, 90–100 (hai mức sáng chữ tối). Ghế đang chọn luôn giữ màu --seat-selected.</p>
+    <div class="row g-4">
+        <div class="col-12 col-md-4">
+            <div class="tool-list">
+                <button type="button" class="tool-btn is-active"><span class="tool-swatch t-vip" data-theme="cinema" aria-hidden="true"></span><span>Ghế VIP</span></button>
+                <button type="button" class="tool-btn"><span class="tool-swatch is-house" data-theme="cinema" aria-hidden="true"><i class="bi bi-lock"></i></span><span>Ghế nội bộ</span></button>
+                <button type="button" class="tool-btn" disabled title="Phòng đã có suất sắp chiếu bán vé"><span class="tool-swatch is-empty" data-theme="cinema" aria-hidden="true"></span><span>Ô trống (bị khóa)</span></button>
+            </div>
+        </div>
+        <div class="col-12 col-md-8">
+            <div class="seatmap show-heat" data-theme="cinema" data-bs-theme="dark">
+                <div class="design-grid mb-3" style="--cols: 7" aria-label="Ví dụ ô lưới thiết kế">
+                    <span class="seat-row-label">A</span>
+                    <button type="button" class="dcell" aria-label="Ô trống"></button>
+                    <button type="button" class="dcell has-seat t-standard heat-1" aria-label="Ghế 15 điểm">1</button>
+                    <button type="button" class="dcell has-seat t-vip heat-3" aria-label="Ghế VIP 65 điểm">2</button>
+                    <button type="button" class="dcell has-seat t-sweetbox pair-left heat-4" aria-label="Ghế đôi trái">3</button>
+                    <button type="button" class="dcell has-seat t-sweetbox pair-right heat-4" aria-label="Ghế đôi phải">4</button>
+                    <button type="button" class="dcell has-seat t-standard is-house heat-5" aria-label="Ghế nội bộ"><i class="bi bi-lock" aria-hidden="true"></i></button>
+                    <button type="button" class="dcell has-seat t-standard is-maint" aria-label="Ghế bảo trì"><i class="bi bi-wrench" aria-hidden="true"></i></button>
+                    <span class="seat-row-label">A</span>
+                </div>
+                <div class="d-flex gap-2 mb-3">
+                    <span class="seat t-standard s-free heat-2" aria-hidden="true">5</span>
+                    <span class="seat t-standard s-selected heat-5" aria-hidden="true">✓</span>
+                </div>
+                <div class="heat-legend"><span class="heat-chip heat-1">0–39</span><span class="heat-chip heat-2">40–59</span><span class="heat-chip heat-3">60–74</span><span class="heat-chip heat-4">75–89</span><span class="heat-chip heat-5">90–100</span></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* ---------------------------------------------------------------- Sơ đồ ghế *@
+<div class="sg-block">
+    <h3>Sơ đồ ghế (_SeatMap)</h3>
+    <p class="sg-note">Ví dụ, luôn dùng theme cinema: ghế thường, VIP, ghế đôi, xe lăn; đang chọn, người khác giữ, đã bán, ghế nội bộ, bảo trì – thể hiện bằng cả màu lẫn ký hiệu.</p>
+    <partial name="_SeatMap" model="Model.SeatMap" />
+</div>
+
+@* ---------------------------------------------------------------- Phase 4: bán hàng tại quầy và báo cáo *@
+@{
+    var sgp = ViewData["SgPrefix"] as string ?? "x";
+    var sgShares = new List<VietnameseShareRow> { new(1, "Rạp ví dụ 1", 52, 100, 18, 30), new(2, "Rạp ví dụ 2", 18, 100, 5, 30) };
+    var sgChain = new VietnameseShareRow(null, "Toàn chuỗi", 70, 200, 23, 60);
+}
+<div class="sg-block">
+    <h3>Chip suất chiếu (POS)</h3>
+    <p class="sg-note">Ví dụ: giờ đậm, phòng và định dạng, số ghế trống tô theo mức còn nhiều, sắp hết, hết; suất đang chọn có viền primary.</p>
+    <div class="pos-chips">
+        <button type="button" class="showtime-chip is-many"><span class="chip-time">19:30</span><span class="chip-sub">Phòng 1 · IMAX</span><span class="chip-seats"><i class="bi bi-person" aria-hidden="true"></i>còn 120</span></button>
+        <button type="button" class="showtime-chip is-low is-active"><span class="chip-time">21:00</span><span class="chip-sub">Phòng 2 · 2D</span><span class="chip-seats"><i class="bi bi-person" aria-hidden="true"></i>còn 6</span></button>
+        <button type="button" class="showtime-chip is-full" disabled><span class="chip-time">22:15</span><span class="chip-sub">Phòng 3 · 3D</span><span class="chip-seats"><i class="bi bi-x-circle" aria-hidden="true"></i>Hết ghế</span></button>
+    </div>
+</div>
+<div class="sg-block">
+    <h3>Chip lọc và thẻ món POS</h3>
+    <div class="chip-filter mb-3" role="group" aria-label="Ví dụ lọc danh mục">
+        <button type="button" class="filter-chip is-active" aria-pressed="true">Tất cả</button>
+        <button type="button" class="filter-chip" aria-pressed="false">Combo</button>
+        <button type="button" class="filter-chip" aria-pressed="false">Nước uống</button>
+    </div>
+    <div class="pos-food-grid">
+        <article class="pos-food"><img src="/img/placeholder-food.svg" alt="" width="64" height="64" /><div class="pos-food-body"><h4 class="pos-food-name text-clamp-2">Combo bắp phô mai lớn kèm hai nước</h4><p class="money mb-0">129.000 ₫</p><span class="pos-food-state"></span></div><button type="button" class="btn btn-secondary pos-food-add" aria-label="Thêm một combo ví dụ"><i class="bi bi-plus-lg" aria-hidden="true"></i></button></article>
+        <article class="pos-food in-cart"><img src="/img/placeholder-food.svg" alt="" width="64" height="64" /><div class="pos-food-body"><h4 class="pos-food-name text-clamp-2">Nước suối</h4><p class="money mb-0">20.000 ₫</p><span class="pos-food-state"></span></div><button type="button" class="btn btn-secondary pos-food-add" aria-label="Thêm một nước suối ví dụ"><i class="bi bi-plus-lg" aria-hidden="true"></i></button></article>
+        <article class="pos-food is-soldout"><img src="/img/placeholder-food.svg" alt="" width="64" height="64" /><div class="pos-food-body"><h4 class="pos-food-name text-clamp-2">Bắp caramel</h4><p class="money mb-0">59.000 ₫</p><span class="pos-food-state">Tạm hết</span></div><button type="button" class="btn btn-secondary pos-food-add" disabled aria-label="Món ví dụ tạm hết"><i class="bi bi-plus-lg" aria-hidden="true"></i></button></article>
+    </div>
+</div>
+<div class="sg-block">
+    <h3>Dòng vé, cảnh báo luật, nút thanh toán POS</h3>
+    <ul class="pos-lines mb-3">
+        <li class="pos-line"><div class="pos-line-main"><span class="seat-chip">G7</span><span class="small text-muted">Ghế VIP</span><span class="money ms-auto">95.000 ₫</span></div></li>
+        <li class="pos-line has-warning"><div class="pos-line-main"><span class="seat-chip">G8</span><span class="small text-muted">Ghế VIP</span><span class="money ms-auto">76.000 ₫</span></div><p class="line-warning" role="note"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>Phim K: trẻ dưới 13 tuổi cần cha, mẹ hoặc người giám hộ đi cùng.</p></li>
+    </ul>
+    <div class="pos-pay">
+        <button type="button" class="btn btn-primary btn-pay"><i class="bi bi-cash-coin" aria-hidden="true"></i>Tiền mặt <kbd>F4</kbd></button>
+        <button type="button" class="btn btn-secondary btn-pay"><i class="bi bi-qr-code" aria-hidden="true"></i>Chuyển khoản QR</button>
+    </div>
+</div>
+<div class="sg-block">
+    <h3>Bàn phím số lớn và chọn nhanh tiền</h3>
+    <div class="cash-quick mb-2"><button type="button" class="btn btn-secondary">Đúng số tiền</button><button type="button" class="btn btn-secondary">100.000</button><button type="button" class="btn btn-secondary">500.000</button></div>
+    <div class="num-pad num-pad-lg" role="group" aria-label="Ví dụ bàn phím số">
+        @foreach (var k in new[] { "1", "2", "3", "4", "5", "6", "7", "8", "9", "000", "0" })
+        {
+            <button type="button">@k</button>
+        }
+        <button type="button" aria-label="Xóa một số"><i class="bi bi-backspace" aria-hidden="true"></i></button>
+    </div>
+</div>
+<div class="sg-block">
+    <h3>Chênh lệch biên bản ca, dòng thời gian</h3>
+    <div class="discrepancy tone-success" role="status"><i class="bi bi-check2-circle" aria-hidden="true"></i><span>Thừa</span><strong class="money">+20.000 ₫</strong></div>
+    <div class="discrepancy tone-danger" role="status"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i><span>Thiếu</span><strong class="money">−50.000 ₫</strong></div>
+    <ol class="timeline mt-4">
+        <li class="tl-info"><i class="bi bi-receipt" aria-hidden="true"></i><time>13/11/2026 19:02</time><span>Lập hóa đơn</span></li>
+        <li class="tl-success"><i class="bi bi-cash-coin" aria-hidden="true"></i><time>13/11/2026 19:03</time><span>Thanh toán 190.000 ₫ · Tiền mặt</span></li>
+        <li class="tl-warning"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i><time>13/11/2026 19:10</time><span>Hoàn tiền 190.000 ₫ · Tiền mặt</span></li>
+    </ol>
+</div>
+<div class="sg-block">
+    <h3>Hàng thẻ KPI, tỷ lệ phim Việt có vạch mốc, biểu đồ</h3>
+    <section class="kpi-row mb-4" aria-label="Ví dụ KPI">
+        <partial name="_KpiCard" model="@(new KpiCardVm("bi-cash-stack", "Doanh thu hôm nay", "19.494.000 ₫", 4.2m, "success"))" />
+        <partial name="_KpiCard" model="@(new KpiCardVm("bi-flag", "Tỷ lệ phim Việt từ đầu năm", "35%", null, "success"))" />
+    </section>
+    <partial name="_VietnameseShare" model="@(new VietnameseShareVm("Ví dụ tỷ lệ phim Việt", sgShares, sgChain, 0.20m))" />
+    <div class="mt-4">
+        <partial name="_Chart" model="@(new ChartVm("sg-chart-" + sgp, "line", "Ví dụ doanh thu 7 ngày (01/11–07/11/2026)", new[] { "01/11", "02/11", "03/11", "04/11", "05/11", "06/11", "07/11" }, new[] { new ChartSeries("Vé", new long[] { 31000000, 35000000, 29000000, 41000000, 52000000, 55000000, 38000000 }, "primary"), new ChartSeries("Bắp nước", new long[] { 6000000, 7200000, 5100000, 8000000, 10500000, 11000000, 7300000 }, "warning") }))" />
+    </div>
+</div>

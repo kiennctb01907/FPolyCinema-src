@@ -1,0 +1,33 @@
+@model ReviewFormVm
+@* Form đánh giá (UI C2-12): 5 sao là nhóm nút chọn dùng được bằng bàn phím (mũi tên), nhãn "Rất tệ" … "Tuyệt vời"; ô nhận xét có bộ đếm /1000.
+   Gửi bằng ui.api; lỗi hiện dưới từng ô. Khi sửa thì điền sẵn và có nút "Hủy". *@
+<form asp-antiforgery="true" class="review-form" method="post" action="/movies/@Model.MovieId/review" data-review-form hidden="@Model.Hidden" novalidate>
+    <fieldset class="mb-3">
+        <legend class="form-label">Số sao <span class="text-danger" aria-hidden="true">*</span></legend>
+        <div class="star-input" data-star-input>
+            @for (var i = 1; i <= ReviewRules.MaxRating; i++)
+            {
+                <input type="radio" class="visually-hidden" name="Rating" id="rv-@Model.Key-@i" value="@i" checked="@(Model.Rating == i)" required />
+                <label for="rv-@Model.Key-@i" title="@ReviewRules.RatingLabels[i]"><i class="bi bi-star-fill" aria-hidden="true"></i><span class="visually-hidden">@i sao – @ReviewRules.RatingLabels[i]</span></label>
+            }
+            <span class="star-input-text" data-star-text aria-hidden="true">@(Model.Rating is int v ? ReviewRules.RatingLabels[v] : "Chọn số sao")</span>
+        </div>
+        <div class="field-error" data-valmsg-for="Rating" aria-live="polite"></div>
+    </fieldset>
+    <div class="mb-3">
+        <label class="form-label" for="rv-content-@Model.Key">Nhận xét <span class="text-muted">(không bắt buộc)</span></label>
+        <textarea class="form-control" id="rv-content-@Model.Key" name="Content" rows="4" maxlength="@ReviewRules.MaxContentLength" data-review-content
+                  placeholder="Bạn thấy phim thế nào? Không ghi đường dẫn và không tiết lộ nội dung quan trọng." aria-describedby="rv-count-@Model.Key">@Model.Content</textarea>
+        <div class="d-flex justify-content-between gap-2">
+            <div class="field-error" data-valmsg-for="Content" aria-live="polite"></div>
+            <span class="form-text num ms-auto" id="rv-count-@Model.Key"><span data-review-count>@(Model.Content?.Length ?? 0)</span>/@ReviewRules.MaxContentLength</span>
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-send" aria-hidden="true"></i>@(Model.Editing ? "Lưu đánh giá" : "Gửi đánh giá")</button>
+        @if (Model.Editing)
+        {
+            <button type="button" class="btn btn-ghost" data-review-cancel>Hủy</button>
+        }
+    </div>
+</form>

@@ -1,0 +1,80 @@
+@model ChecklistItemsVm
+@* Danh mục kiểm tra /admin/checklist-items (UI A19, SPEC 3.17-12): danh sách theo mẫu A2, lọc rạp và loại; công tắc trạng thái; rạp chưa có mục
+   thì có nút nạp danh mục mẫu. *@
+@{
+    Layout = "_LayoutAdmin";
+    ViewData["Title"] = "Danh mục kiểm tra";
+    ViewData["Crumbs"] = new List<Crumb> { new("Cấu hình"), new("Danh mục kiểm tra") };
+    var header = new PageHeaderVm
+    {
+        Title = "Danh mục kiểm tra", Description = $"{Model.Cinema.Name} · các mục kiểm khi mở rạp và đóng rạp. Mục đã có kết quả chỉ ngưng dùng, không xóa.",
+        Crumbs = new() { new("Cấu hình"), new("Danh mục kiểm tra") },
+        Actions = @<text><a class="btn btn-primary" href="/admin/checklist-items/create?cinemaId=@Model.Cinema.Id"><i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm mục</a></text>,
+    };
+}
+<partial name="_PageHeader" model="header" />
+<form class="filter-bar" method="get" action="/admin/checklist-items">
+    @if (Model.Cinemas.Count > 1)
+    {
+        <label class="visually-hidden" for="ci-cinema">Rạp</label>
+        <select id="ci-cinema" name="cinemaId" class="form-select">
+            @foreach (var c in Model.Cinemas) { <option value="@c.Id" selected="@(c.Id == Model.Cinema.Id)">@c.Name</option> }
+        </select>
+    }
+    else
+    {
+        <input type="hidden" name="cinemaId" value="@Model.Cinema.Id" />
+    }
+    <label class="visually-hidden" for="ci-kind">Loại</label>
+    <select id="ci-kind" name="kind" class="form-select">
+        <option value="">Mọi loại</option>
+        @foreach (var k in ChecklistKind.All) { <option value="@k" selected="@(k == Model.Kind)">@StatusDisplay.Of(StatusDisplay.ChecklistKinds, k).Label</option> }
+    </select>
+    <button type="submit" class="btn btn-secondary">Lọc</button>
+</form>
+@if (!Model.HasAny)
+{
+    <section class="empty-state" role="status">
+        <div class="empty-icon"><i class="bi bi-ui-checks" aria-hidden="true"></i></div>
+        <h3>Rạp chưa có danh mục kiểm tra</h3>
+        <p>Nạp danh mục mẫu (an toàn và PCCC, phòng chiếu, bắp nước, quầy vé, vệ sinh) rồi sửa cho đúng rạp mình. Khi đã có danh mục, phòng chưa đạt kiểm tra mở rạp sẽ không cho khách vào.</p>
+        <form asp-antiforgery="true" method="post" action="/admin/checklist-items/seed">
+            <input type="hidden" name="cinemaId" value="@Model.Cinema.Id" />
+            <button type="submit" class="btn btn-primary"><i class="bi bi-download" aria-hidden="true"></i>Nạp danh mục mẫu</button>
+        </form>
+    </section>
+}
+else if (Model.Items.Count == 0)
+{
+    <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-funnel", Title = "Không có mục nào", Text = "Không có mục nào thuộc loại đã chọn." })" />
+}
+else
+{
+    <div class="table-wrap">
+        <table class="data-table">
+            <caption class="visually-hidden">Danh mục kiểm tra</caption>
+            <thead><tr><th scope="col">Nội dung</th><th scope="col">Loại</th><th scope="col">Khu vực</th><th scope="col">Phạm vi</th><th scope="col">Mức</th><th scope="col">Số đo cho phép</th><th scope="col">Trạng thái</th><th scope="col" class="col-actions">Thao tác</th></tr></thead>
+            <tbody>
+                @foreach (var it in Model.Items)
+                {
+                    var active = StatusDisplay.Of(StatusDisplay.Active, it.Active ? "true" : "false");
+                    <tr>
+                        <td class="cell-main">@it.Name</td>
+                        <td><partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.ChecklistKinds, it.Kind))" /></td>
+                        <td><partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.ChecklistAreas, it.Area))" /></td>
+                        <td>@StatusDisplay.Of(StatusDisplay.ChecklistScopes, it.Scope).Label</td>
+                        <td>@(it.Required ? "Bắt buộc" : "Nhắc")</td>
+                        <td class="num">@(ChecklistRules.HasRange(it.MinValue, it.MaxValue) ? $"{(it.MinValue is decimal mn ? Fmt.Decimal(mn) : "…")}–{(it.MaxValue is decimal mx ? Fmt.Decimal(mx) : "…")} {it.Unit}" : "–")</td>
+                        <td>
+                            <label class="form-check form-switch active-switch">
+                                <input class="form-check-input" type="checkbox" role="switch" checked="@it.Active" data-active-url="/admin/checklist-items/@it.Id/set-active" aria-label="Đang dùng: @it.Name" />
+                                <span data-active-label>@active.Label</span>
+                            </label>
+                        </td>
+                        <td class="col-actions"><a class="btn btn-ghost btn-sm" href="/admin/checklist-items/@it.Id/edit"><i class="bi bi-pencil" aria-hidden="true"></i>Sửa</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

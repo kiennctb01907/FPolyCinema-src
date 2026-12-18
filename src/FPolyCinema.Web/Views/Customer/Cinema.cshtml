@@ -1,0 +1,48 @@
+@model CinemaDetailVm
+@* Chi tiết rạp C9 (SPEC 3.22-02, UI C9-02, C9-03): phần đầu có tên, địa chỉ, điện thoại, giờ mở cửa, chip định dạng, số phòng và số suất còn bán hôm nay, nút "Chỉ đường"; chip phòng "tên · định dạng · số ghế";
+   Phase 9 (UI C9-06, SPEC 3.23-09, 3.23-10): ảnh rạp làm nền phần đầu phủ gradient tối, nút "Bản đồ" cạnh "Chỉ đường" (chỉ khi rạp có tọa độ), dòng quận/huyện, tỉnh/thành dưới địa chỉ;
+   lịch chiếu của rạp gom theo phim (poster 80px, nhãn tuổi, thể loại · thời lượng, chip điểm), trong mỗi phim gom theo định dạng và ngôn ngữ. *@
+@{
+    var c = Model.Cinema;
+    ViewData["Title"] = c.Name;
+    var header = new PageHeaderVm { Title = c.Name, Crumbs = new() { new("Trang chủ", "/"), new("Rạp", "/cinemas"), new(c.Name) } };
+    header.Actions = @<div class="d-flex flex-wrap gap-2"><a class="btn btn-secondary" href="@c.MapUrl" target="_blank" rel="noopener" aria-label="Chỉ đường tới @c.Name (mở tab mới)"><i class="bi bi-sign-turn-right" aria-hidden="true"></i>Chỉ đường</a><partial name="_MapButton" model="c" /></div>;
+    var place = string.Join(", ", new[] { c.District, c.City }.Where(x => !string.IsNullOrEmpty(x)));
+    var heroImg = c.ImageUrl ?? "";
+}
+<div class="cinema-hero @(c.ImageUrl != null ? "has-image" : null)" style="--hero-img: url('@heroImg')">
+    <partial name="_PageHeader" model="header" />
+    <div class="cinema-detail-head">
+        <partial name="_CinemaInfo" model="c" />
+        @if (place.Length > 0)
+        {
+            <p class="cinema-card-place"><i class="bi bi-pin-map" aria-hidden="true"></i>@place</p>
+        }
+        <partial name="_CinemaStats" model="c" />
+    </div>
+</div>
+<partial name="_MapModal" />
+
+<section class="site-section" aria-labelledby="rooms-title">
+    <h2 id="rooms-title" class="h5">Phòng chiếu</h2>
+    @if (Model.Rooms.Count == 0)
+    {
+        <p class="text-muted">Rạp chưa có phòng đang hoạt động.</p>
+    }
+    else
+    {
+        <ul class="room-chips">
+            @foreach (var r in Model.Rooms)
+            {
+                @* Tên phòng mẫu đã có định dạng (ví dụ Phòng 1 – IMAX) thì không lặp lại định dạng *@
+                <li class="room-chip"><strong>@r.Name</strong>@(r.Name.Contains(r.Format, StringComparison.OrdinalIgnoreCase) ? null : " · " + r.Format) · <span class="num">@r.SellableSeats</span> ghế</li>
+            }
+        </ul>
+    }
+</section>
+
+<section class="site-section cinema-schedule" id="lich-chieu" aria-labelledby="schedule-title">
+    <h2 id="schedule-title">Lịch chiếu</h2>
+    <partial name="_ScheduleFilter" model="Model.Filter" />
+    <partial name="_Schedule" model="Model.Groups" />
+</section>

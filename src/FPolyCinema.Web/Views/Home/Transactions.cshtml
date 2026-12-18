@@ -1,0 +1,62 @@
+@model InfoPageVm
+@* Điều khoản giao dịch (SPEC 3.22-16, UI C11-01): giao dịch từ xa theo Luật Bảo vệ quyền lợi người tiêu dùng 19/2023/QH15; người bán (rạp đọc từ bảng Cinemas),
+   giá đã gồm VAT, thanh toán, giữ ghế, nhận vé, hủy và hoàn tiền, độ tuổi, khiếu nại. Số liệu đọc từ cấu hình. *@
+@{
+    ViewData["Title"] = "Điều khoản giao dịch";
+    var r = Model.Rules;
+    var toc = new PolicyTocVm(new()
+    {
+        ("nguoi-ban", "Thông tin người bán"), ("gia", "Giá vé và bắp nước"), ("thanh-toan", "Phương thức thanh toán"), ("giu-ghe", "Giữ ghế khi đặt vé"),
+        ("nhan-ve", "Nhận vé điện tử"), ("huy-ve", "Tự hủy vé và hoàn tiền"), ("do-tuoi", "Độ tuổi và giờ chiếu cho trẻ em"), ("khieu-nai", "Khiếu nại"),
+    });
+}
+<partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Điều khoản giao dịch", Description = "Điều kiện mua vé và bắp nước qua website FPoly Cinema (giao dịch từ xa theo Luật Bảo vệ quyền lợi người tiêu dùng số 19/2023/QH15).", Crumbs = new() { new("Trang chủ", "/"), new("Điều khoản giao dịch") } })" />
+<partial name="_PolicyUpdated" />
+<div class="policy-layout">
+    <partial name="_PolicyToc" model="toc" />
+    <article class="policy prose">
+        <section id="nguoi-ban">
+            <h2>Thông tin người bán</h2>
+            <p>Người bán là hệ thống rạp @SiteInfo.BrandName. Email hỗ trợ: <a href="mailto:@SiteInfo.SupportEmail">@SiteInfo.SupportEmail</a>. Các rạp đang hoạt động:</p>
+            <ul>
+                @foreach (var c in Model.Cinemas)
+                {
+                    <li><strong>@c.Name</strong>: @c.Address@if (!string.IsNullOrEmpty(c.Phone)) { <span>, điện thoại <a href="tel:@c.Phone">@c.Phone</a></span> }.</li>
+                }
+            </ul>
+        </section>
+        <section id="gia">
+            <h2>Giá vé và bắp nước</h2>
+            <p>Giá hiển thị trên website là giá cuối cùng bạn trả, đã gồm thuế giá trị gia tăng: vé xem phim <span class="num">@r.TicketVatPercent.ToString("0.#", Fmt.Vi)%</span>, bắp nước <span class="num">@r.FnbVatPercent.ToString("0.#", Fmt.Vi)%</span>. Giá vé thay đổi theo loại ghế, định dạng phòng, khung giờ và ngày lễ; giá của từng ghế hiện ở sơ đồ ghế trước khi bạn thanh toán.</p>
+        </section>
+        <section id="thanh-toan">
+            <h2>Phương thức thanh toán</h2>
+            <ul>
+                <li>Chuyển khoản bằng mã VietQR (quét bằng ứng dụng ngân hàng).</li>
+                <li>Số dư Ví FPoly của tài khoản.</li>
+                <li>Điểm thành viên (1 điểm = <span class="money">@Fmt.Money(r.PointValueVnd)</span>, tối đa <span class="num">@r.MaxPointsRedeemPercent%</span> giá trị hóa đơn) và một voucher cho mỗi hóa đơn.</li>
+            </ul>
+            <p>Đơn chỉ được xác nhận khi thanh toán thành công. Thanh toán không thành công thì ghế được trả lại cho người khác đặt.</p>
+        </section>
+        <section id="giu-ghe">
+            <h2>Giữ ghế khi đặt vé</h2>
+            <p>Ghế bạn chọn được giữ <span class="num">@r.SeatHoldMinutes</span> phút kể từ lần chọn đầu tiên; đổi ghế không làm tăng thời gian giữ. Hết thời gian mà chưa thanh toán thì ghế được trả lại. Website bán vé đến @(r.OnlineSalesCutoffMinutes > 0 ? r.OnlineSalesCutoffMinutes + " phút sau giờ bắt đầu phim" : "giờ bắt đầu phim") của suất chiếu (sau phần quảng cáo).</p>
+        </section>
+        <section id="nhan-ve">
+            <h2>Nhận vé điện tử</h2>
+            <p>Thanh toán thành công, bạn nhận email xác nhận kèm đường dẫn tới vé điện tử có mã QR; vé cũng nằm trong tab Vé của tôi ở trang Tài khoản. Bạn đưa mã QR cho nhân viên soát vé ở cửa phòng chiếu, không cần in vé.</p>
+        </section>
+        <section id="huy-ve">
+            <h2>Tự hủy vé và hoàn tiền</h2>
+            <p>Bạn tự hủy được vé mua online khi còn ít nhất <span class="num">@Fmt.Duration(r.SelfCancelMinMinutesBeforeStart)</span> trước giờ chiếu, tối đa <span class="num">@r.SelfCancelMaxPerMonth</span> lần mỗi tháng; tiền được hoàn vào Ví FPoly ngay. Điều kiện đầy đủ ở <a href="/policies/cancellation">Chính sách hủy vé</a>.</p>
+        </section>
+        <section id="do-tuoi">
+            <h2>Độ tuổi và giờ chiếu cho trẻ em</h2>
+            <p>Phim được phân loại P, K, T13, T16, T18 theo Thông tư 05/2023/TT-BVHTTDL. Trẻ em dưới 13 tuổi chỉ xem suất kết thúc trước <span class="num">@Fmt.Time(r.ChildU13LatestEnd)</span>, dưới 16 tuổi chỉ xem suất kết thúc trước <span class="num">@Fmt.Time(r.ChildU16LatestEnd)</span>. Nhân viên có thể đề nghị xuất trình giấy tờ và từ chối cho vào phòng chiếu nếu khán giả không đủ tuổi theo phân loại phim, vì vậy bạn kiểm tra nhãn tuổi trước khi đặt vé.</p>
+        </section>
+        <section id="khieu-nai">
+            <h2>Khiếu nại</h2>
+            <p>Bạn gửi khiếu nại qua email <a href="mailto:@SiteInfo.SupportEmail">@SiteInfo.SupportEmail</a> hoặc gọi hotline của rạp nơi bạn xem phim (trang <a href="/contact">Liên hệ</a>), nêu mã đơn đặt vé, thời gian giao dịch và nội dung cần hỗ trợ. Tại rạp, bạn liên hệ quầy vé để được xử lý trực tiếp.</p>
+        </section>
+    </article>
+</div>

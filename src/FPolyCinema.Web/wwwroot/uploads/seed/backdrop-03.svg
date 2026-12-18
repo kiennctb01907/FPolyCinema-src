@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-label="Đội Đặc Nhiệm Sông Hồng">
+  <defs><linearGradient id="bd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#EA580C"/><stop offset="1" stop-color="#7F1D1D"/></linearGradient></defs>
+  <rect width="1600" height="900" fill="url(#bd)"/>
+  <g fill="none" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="3">
+    <circle cx="1433" cy="458" r="120"/>
+    <circle cx="979" cy="661" r="180"/>
+    <circle cx="722" cy="386" r="240"/>
+    <circle cx="1490" cy="180" r="300"/>
+    <circle cx="986" cy="568" r="360"/>
+    <circle cx="723" cy="130" r="420"/>
+    <circle cx="1090" cy="538" r="480"/>
+  </g>
+  <text x="1540" y="860" text-anchor="end" font-family="'Be Vietnam Pro', 'Segoe UI', Roboto, Arial, sans-serif" font-size="36" font-weight="700" fill="#FFFFFF" fill-opacity="0.35">ĐỘI ĐẶC NHIỆM SÔNG HỒNG</text>
+</svg>

@@ -1,0 +1,56 @@
+@model SwapTableVm
+@* Bảng yêu cầu đổi ca (UI P11-03, A22-02): ngày tạo, kiểu, ca, người tạo ("Tôi" nếu là người xem), người nhận, trạng thái, người và ghi chú duyệt; nút hủy cho yêu cầu mình tạo còn chờ. *@
+@{
+    string ShiftText(DateTime start, DateTime end) => $"{Fmt.WeekdayDate(start)} {Fmt.Time(start)}–{Fmt.Time(end)}";
+}
+<div class="table-wrap">
+    <table class="data-table">
+        <caption class="visually-hidden">Yêu cầu đổi ca</caption>
+        <thead>
+            <tr>
+                <th scope="col">Ngày tạo</th><th scope="col">Kiểu</th><th scope="col">Ca</th>
+                <th scope="col">Người tạo</th>
+                <th scope="col">Người nhận</th><th scope="col">Trạng thái</th><th scope="col">Duyệt, ghi chú</th>
+                @if (Model.CanCancel || Model.ForManager) { <th scope="col"><span class="visually-hidden">Thao tác</span></th> }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                var r = row.Request;
+                var describe = ShiftSwapService.Describe(r, row.RequesterName, row.TargetName);
+                <tr>
+                    <td class="num">@Fmt.DateTime(r.CreatedAt)</td>
+                    <td><partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.ShiftSwapKinds, r.Kind))" /></td>
+                    <td class="cell-wide">
+                        <span class="num">@ShiftText(r.ShiftStartAt, r.ShiftEndAt)</span> · @row.Position
+                        @if (r.Kind == ShiftSwapKind.Swap) { <span class="d-block cell-sub num">Đổi lấy @ShiftText(r.TargetShiftStartAt!.Value, r.TargetShiftEndAt!.Value) · @row.TargetPosition</span> }
+                        @if (!string.IsNullOrEmpty(r.Reason)) { <span class="d-block cell-sub">@r.Reason</span> }
+                    </td>
+                    <td>@(row.Request.ShiftUserId == Model.SelfId ? "Tôi" : row.RequesterName)</td>
+                    <td>@(row.TargetName ?? (r.Kind == ShiftSwapKind.Open ? "Chưa có người nhận" : "–"))
+                        @if (r.TargetConsent || r.RequesterConsent) { <span class="d-block cell-sub">Có đồng ý làm thêm</span> }</td>
+                    <td><partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.ShiftSwapStatuses, r.Status))" /></td>
+                    <td>
+                        @if (row.DeciderName != null) { <span class="cell-main">@row.DeciderName</span> }
+                        @if (r.DecisionNote != null) { <span class="d-block cell-sub">@r.DecisionNote</span> }
+                        @if (row.DeciderName == null && r.DecisionNote == null) { <span class="text-muted">–</span> }
+                    </td>
+                    @if (Model.CanCancel || Model.ForManager)
+                    {
+                        <td class="text-end text-nowrap">
+                            @if (Model.CanCancel && r.ShiftUserId == Model.SelfId && ShiftSwapStatus.IsPending(r.Status))
+                            {
+                                <button type="button" class="btn btn-ghost btn-sm" data-swap-cancel="/pos/shift-swaps/@r.Id/cancel" data-swap-text="@describe"><i class="bi bi-x-circle" aria-hidden="true"></i>Hủy yêu cầu</button>
+                            }
+                            @if (Model.ForManager)
+                            {
+                                <a class="btn btn-ghost btn-icon btn-sm" href="/admin/work-shifts?cinemaId=@r.CinemaId&week=@WorkShiftRules.WorkDate(r.ShiftStartAt).ToString("yyyy-MM-dd")" aria-label="Xem lịch tuần có ca @Fmt.Date(r.ShiftStartAt)" data-bs-toggle="tooltip" title="Xem lịch tuần"><i class="bi bi-calendar-week" aria-hidden="true"></i></a>
+                            }
+                        </td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

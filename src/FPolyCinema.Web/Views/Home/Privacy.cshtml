@@ -1,0 +1,61 @@
+@model InfoPageVm
+@* Chính sách bảo vệ dữ liệu cá nhân (SPEC 3.22-17, UI C11-01): theo Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 và Nghị định 356/2025/NĐ-CP;
+   dữ liệu thu thập, mục đích, ai được xem, lưu trữ và bảo mật, quyền của chủ thể dữ liệu, liên hệ. *@
+@{
+    ViewData["Title"] = "Chính sách bảo vệ dữ liệu cá nhân";
+    var toc = new PolicyTocVm(new()
+    {
+        ("du-lieu", "Dữ liệu chúng tôi thu thập"), ("muc-dich", "Mục đích sử dụng"), ("ai-xem", "Ai được xem dữ liệu"),
+        ("luu-tru", "Lưu trữ và bảo mật"), ("quyen", "Quyền của bạn"), ("lien-he", "Liên hệ"),
+    });
+}
+<partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Chính sách bảo vệ dữ liệu cá nhân", Description = "Cách FPoly Cinema thu thập, sử dụng và bảo vệ dữ liệu cá nhân của khách hàng, theo Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 và Nghị định 356/2025/NĐ-CP.", Crumbs = new() { new("Trang chủ", "/"), new("Bảo vệ dữ liệu cá nhân") } })" />
+<partial name="_PolicyUpdated" />
+<div class="policy-layout">
+    <partial name="_PolicyToc" model="toc" />
+    <article class="policy prose">
+        <section id="du-lieu">
+            <h2>Dữ liệu chúng tôi thu thập</h2>
+            <ul>
+                <li>Thông tin tài khoản: họ tên, email, số điện thoại, ngày sinh.</li>
+                <li>Lịch sử giao dịch: đơn đặt vé, bắp nước, thanh toán, vé đã soát vào phòng.</li>
+                <li>Điểm thành viên, hạng, số dư và lịch sử Ví FPoly, voucher của bạn.</li>
+                <li>Đánh giá phim bạn gửi (số sao, nhận xét).</li>
+            </ul>
+            <p>Chúng tôi không thu thập số thẻ ngân hàng; thanh toán chuyển khoản do ngân hàng của bạn xử lý.</p>
+        </section>
+        <section id="muc-dich">
+            <h2>Mục đích sử dụng</h2>
+            <ul>
+                <li>Tạo và quản lý tài khoản, gửi vé điện tử, email xác nhận và mã đặt lại mật khẩu.</li>
+                <li>Kiểm tra độ tuổi xem phim theo phân loại phim và giờ chiếu cho trẻ em.</li>
+                <li>Tích điểm, xét hạng thành viên, tặng quà sinh nhật mỗi năm một lần.</li>
+                <li>Gửi thông báo về đơn hàng, suất chiếu bị đổi hoặc hủy, phim bạn đã bật nhắc.</li>
+            </ul>
+        </section>
+        <section id="ai-xem">
+            <h2>Ai được xem dữ liệu</h2>
+            <ul>
+                <li>Nhân viên chỉ xem phần dữ liệu cần cho công việc theo vai trò (thu ngân, soát vé, quản lý rạp).</li>
+                <li>Danh sách khách hàng ở trang quản trị che bớt email và số điện thoại; mỗi lần quản lý mở xem chi tiết một khách đều được ghi vào nhật ký hệ thống.</li>
+                <li>Trên trang phim, đánh giá của bạn chỉ hiện tên rút gọn (ví dụ "Hà N.").</li>
+                <li>Chúng tôi không bán hoặc chia sẻ dữ liệu của bạn cho bên khác vì mục đích quảng cáo.</li>
+            </ul>
+        </section>
+        <section id="luu-tru">
+            <h2>Lưu trữ và bảo mật</h2>
+            <p>Mật khẩu chỉ được lưu dạng băm, không ai xem được mật khẩu gốc. Dữ liệu giao dịch được lưu để đối soát và giải quyết khiếu nại theo quy định về kế toán.</p>
+        </section>
+        <section id="quyen">
+            <h2>Quyền của bạn</h2>
+            <ul>
+                <li>Tự xem và sửa họ tên, số điện thoại, ngày sinh trong tab Thông tin cá nhân của trang Tài khoản; xem lịch sử vé, ví, điểm và voucher.</li>
+                <li>Rút lại sự đồng ý, yêu cầu xóa tài khoản và dữ liệu, yêu cầu cung cấp bản sao dữ liệu hoặc hạn chế xử lý: gửi email tới <a href="mailto:@SiteInfo.SupportEmail">@SiteInfo.SupportEmail</a> bằng email đã đăng ký.</li>
+            </ul>
+        </section>
+        <section id="lien-he">
+            <h2>Liên hệ</h2>
+            <p>Mọi câu hỏi về dữ liệu cá nhân, bạn gửi về <a href="mailto:@SiteInfo.SupportEmail">@SiteInfo.SupportEmail</a> hoặc xem trang <a href="/contact">Liên hệ</a>.</p>
+        </section>
+    </article>
+</div>

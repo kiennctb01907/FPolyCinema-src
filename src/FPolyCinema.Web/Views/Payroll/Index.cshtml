@@ -1,0 +1,239 @@
+@model PayrollVm
+@* Bảng lương tạm tính /admin/payroll (UI A26, SPEC 3.26-08..12, 3.26-14): trạng thái bảng công, bảng lương; tính, chốt, xuất CSV; khoản điều chỉnh; tạm ứng kỳ 1. *@
+@{
+    Layout = "_LayoutAdmin";
+    var d = Model.Data;
+    var run = d.Run;
+    bool locked = run?.Status == PayrollRunStatus.Locked;
+    bool past = d.Month < d.CurrentMonth;
+    string monthKey = d.Month.ToString("yyyy-MM");
+    ViewData["Title"] = "Bảng lương";
+    var header = new PageHeaderVm
+    {
+        Title = $"Bảng lương tháng {d.Month:MM/yyyy}", Description = $"{d.Cinema.Name} · lương tạm tính từ bảng công đã chốt; không nộp thuế, bảo hiểm hay chi trả.",
+        Crumbs = new() { new("Nhân sự"), new("Bảng lương") },
+        Actions = run == null ? null : @<text><a class="btn btn-secondary" href="/admin/payroll/export?cinemaId=@d.Cinema.Id&month=@monthKey"><i class="bi bi-download" aria-hidden="true"></i>Xuất CSV</a></text>,
+    };
+    var outstanding = d.Adjustments.Where(a => a.Month < d.Month).ToList();
+    var own = d.Adjustments.Where(a => a.Month == d.Month).ToList();
+}
+<partial name="_PageHeader" model="header" />
+<form class="filter-bar" method="get" action="/admin/payroll">
+    @if (Model.Cinemas.Count > 1)
+    {
+        <label class="visually-hidden" for="pr-cinema">Rạp</label>
+        <select id="pr-cinema" name="cinemaId" class="form-select">
+            @foreach (var c in Model.Cinemas) { <option value="@c.Id" selected="@(c.Id == d.Cinema.Id)">@c.Name</option> }
+        </select>
+    }
+    else
+    {
+        <input type="hidden" name="cinemaId" value="@d.Cinema.Id" />
+    }
+    <label class="visually-hidden" for="pr-month">Tháng</label>
+    <input id="pr-month" type="month" name="month" class="form-control" value="@monthKey" max="@d.CurrentMonth.ToString("yyyy-MM")" />
+    <button type="submit" class="btn btn-secondary">Xem</button>
+    <a class="btn btn-ghost" href="/admin/payroll-parameters"><i class="bi bi-sliders" aria-hidden="true"></i>Tham số lương</a>
+</form>
+
+<section class="card-ui card-ui-body mb-4" aria-labelledby="pr-state">
+    <h2 class="card-ui-title" id="pr-state">Trạng thái</h2>
+    <dl class="payslip-meta mb-3">
+        <div><dt>Bảng công tháng</dt><dd>
+            @if (d.TimesheetClose != null) { <span class="status-badge tone-success">Đã chốt</span> }
+            else { <span class="status-badge tone-warning">Chưa chốt</span> <a href="/ops/attendance/summary?cinemaId=@d.Cinema.Id&month=@monthKey">Mở bảng công</a> }
+        </dd></div>
+        <div><dt>Bảng lương</dt><dd>
+            @if (run == null) { <span class="status-badge tone-neutral">Chưa tính</span> }
+            else if (!locked) { <span class="status-badge tone-warning">Bản nháp</span> <span class="cell-sub">tính bởi @d.CalculatedByName lúc @Fmt.DateTime(run.CalculatedAt)</span> }
+            else { <span class="status-badge tone-success">Đã chốt</span> <span class="cell-sub">bởi @d.LockedByName lúc @Fmt.DateTime(run.LockedAt)</span> }
+        </dd></div>
+    </dl>
+    <div class="alert-ui tone-danger" data-payroll-errors hidden><i class="bi bi-exclamation-octagon" aria-hidden="true"></i><div><p class="mb-1">Chưa làm được vì:</p><ul class="mb-0" data-payroll-error-list></ul></div></div>
+    @if (!past)
+    {
+        <p class="text-muted mb-0">Tháng chưa qua nên chưa tính bảng lương. Từ ngày 16 bạn tạo được tạm ứng kỳ 1 cho người hưởng lương giờ.</p>
+    }
+    else if (!locked)
+    {
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn @(run == null ? "btn-primary" : "btn-secondary")" data-payroll-action="/admin/payroll/calculate?cinemaId=@d.Cinema.Id&month=@monthKey">
+                <i class="bi bi-calculator" aria-hidden="true"></i>@(run == null ? "Tính bảng lương" : "Tính lại")</button>
+            @if (run != null)
+            {
+                <button type="button" class="btn btn-primary" data-payroll-action="/admin/payroll/lock?cinemaId=@d.Cinema.Id&month=@monthKey"
+                        data-confirm-title="Chốt bảng lương tháng @d.Month.ToString("MM/yyyy")?"
+                        data-confirm-text="Sau khi chốt không tính lại, không sửa khoản điều chỉnh và không mở lại bảng công tháng này; nhân viên xem được phiếu lương. Sai sót ghi truy lĩnh hoặc truy thu ở tháng sau."
+                        data-confirm-ok="Chốt bảng lương"><i class="bi bi-lock" aria-hidden="true"></i>Chốt bảng lương</button>
+            }
+        </div>
+    }
+    else
+    {
+        <p class="text-muted mb-0">Bảng lương đã chốt: không tính lại, không mở lại bảng công. Sai sót ghi truy lĩnh hoặc truy thu ở tháng sau.</p>
+    }
+</section>
+
+@if (run != null)
+{
+    <section class="card-ui card-ui-body mb-4" aria-labelledby="pr-table">
+        <h2 class="card-ui-title" id="pr-table">Bảng lương <span class="status-badge tone-warning ms-1">Tạm tính</span></h2>
+        @if (d.Rows.Count == 0)
+        {
+            <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-wallet2", Title = "Không có dòng lương", Text = "Tháng này không ai có giờ tính công, ngày được trả hay khoản điều chỉnh." })" />
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="data-table">
+                    <caption class="visually-hidden">Bảng lương tạm tính theo nhân viên; bấm một dòng để xem chi tiết</caption>
+                    <thead>
+                        <tr><th scope="col">Nhân viên</th><th scope="col" class="num">Giờ tính công</th><th scope="col" class="num">Tổng thu nhập</th><th scope="col" class="num">Bảo hiểm</th>
+                            <th scope="col" class="num">Thuế TNCN</th><th scope="col" class="num">Tạm ứng, khấu trừ</th><th scope="col" class="num">Thực nhận</th><th scope="col"><span class="visually-hidden">Chi tiết</span></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in d.Rows)
+                        {
+                            var l = row.Line;
+                            <tr class="payroll-row" data-slip="/admin/payroll/slip?runId=@run.Id&userId=@row.User.Id">
+                                <td><span class="cell-main">@row.User.FullName</span><span class="d-block cell-sub">@StatusDisplay.RoleLabel(row.User.Role)</span></td>
+                                <td class="num">@AttendanceRules.HoursText(row.Detail.PaidMinutes)</td>
+                                <td class="num">@Fmt.Money(l.GrossIncome)</td>
+                                <td class="num">@Fmt.Money(l.SocialInsurance + l.HealthInsurance + l.UnemploymentInsurance)</td>
+                                <td class="num">@Fmt.Money(l.IncomeTax)</td>
+                                <td class="num">@Fmt.Money(l.Advance + l.Damage + l.Recovery)</td>
+                                <td class="num fw-semibold @(l.NetPay < 0 ? "text-danger-fg" : null)">@Fmt.Money(l.NetPay)</td>
+                                <td class="text-end"><button type="button" class="btn btn-ghost btn-sm" data-slip-open aria-label="Xem chi tiết lương của @row.User.FullName"><i class="bi bi-eye" aria-hidden="true"></i>Chi tiết</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr class="payroll-total">
+                            <th scope="row">Tổng (@d.Rows.Count người)</th>
+                            <td class="num">@AttendanceRules.HoursText(d.Rows.Sum(r => r.Detail.PaidMinutes))</td>
+                            <td class="num">@Fmt.Money(d.Rows.Sum(r => r.Line.GrossIncome))</td>
+                            <td class="num">@Fmt.Money(d.Rows.Sum(r => r.Line.SocialInsurance + r.Line.HealthInsurance + r.Line.UnemploymentInsurance))</td>
+                            <td class="num">@Fmt.Money(d.Rows.Sum(r => r.Line.IncomeTax))</td>
+                            <td class="num">@Fmt.Money(d.Rows.Sum(r => r.Line.Advance + r.Line.Damage + r.Line.Recovery))</td>
+                            <td class="num">@Fmt.Money(d.Rows.Sum(r => r.Line.NetPay))</td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        }
+    </section>
+}
+
+<section class="card-ui card-ui-body mb-4" aria-labelledby="pr-adj">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+        <h2 class="card-ui-title" id="pr-adj">Khoản điều chỉnh tháng @d.Month.ToString("MM/yyyy")</h2>
+        @if (d.CanAdvance)
+        {
+            <button type="button" class="btn btn-secondary" data-post="/admin/payroll/advance?cinemaId=@d.Cinema.Id&month=@monthKey"
+                    data-confirm-title="Tạo tạm ứng kỳ 1 tháng @d.Month.ToString("MM/yyyy")?"
+                    data-confirm-text="Mỗi người hưởng lương giờ của rạp được ghi một khoản tạm ứng bằng tiền công ngày 1–15 (chưa trừ bảo hiểm, thuế), làm tròn xuống nghìn đồng. Người đã có tạm ứng kỳ 1 hoặc chưa có giờ công thì bỏ qua."
+                    data-confirm-ok="Tạo tạm ứng" data-confirm-cancel="Để sau"><i class="bi bi-cash-coin" aria-hidden="true"></i>Tạm ứng kỳ 1</button>
+        }
+    </div>
+    <p class="small text-muted">Thiếu két ở ca bán không tự trừ lương (BLLĐ Điều 129–130): chỉ ghi bồi thường khi có quyết định xử lý. Bồi thường mỗi tháng trừ tối đa 30% tiền lương
+        sau bảo hiểm, thuế (Điều 102); phần còn lại trừ tiếp ở tháng sau.</p>
+    @if (Model.Advance is { } adv)
+    {
+        <div class="alert-ui tone-info" role="status"><i class="bi bi-info-circle" aria-hidden="true"></i>
+            <div>
+                <p class="mb-1">Kết quả tạm ứng kỳ 1: tạo @adv.Created.Count khoản, bỏ qua @adv.Skipped.Count người.</p>
+                @if (adv.Created.Count > 0) { <ul class="mb-1">@foreach (var c in adv.Created) { <li>@c.Name: <span class="num">@c.Text</span></li> }</ul> }
+                @if (adv.Skipped.Count > 0) { <ul class="mb-0">@foreach (var s in adv.Skipped) { <li>@s.Name: bỏ qua, @s.Text.ToLowerInvariant()</li> }</ul> }
+            </div>
+        </div>
+    }
+    @if (d.Adjustments.Count == 0)
+    {
+        <p class="text-muted">Chưa có khoản nào.</p>
+    }
+    else
+    {
+        <div class="table-wrap mb-3">
+            <table class="data-table is-compact">
+                <caption class="visually-hidden">Khoản điều chỉnh</caption>
+                <thead><tr><th scope="col">Loại</th><th scope="col">Nhân viên</th><th scope="col" class="num">Số tiền</th><th scope="col">Lý do</th><th scope="col">Số quyết định</th>
+                    <th scope="col" class="num">Đã áp</th><th scope="col">Người ghi</th><th scope="col"><span class="visually-hidden">Thao tác</span></th></tr></thead>
+                <tbody>
+                    @foreach (var a in own.Concat(outstanding))
+                    {
+                        <tr>
+                            <td><partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.PayAdjustmentKinds, a.Kind))" />
+                                @if (a.Month < d.Month) { <span class="d-block cell-sub">còn dư từ tháng @a.Month.ToString("MM/yyyy")</span> }</td>
+                            <td>@d.Names.GetValueOrDefault(a.UserId)</td>
+                            <td class="num">@Fmt.Money(a.Amount)</td>
+                            <td>@a.Reason</td>
+                            <td>@(a.DecisionNo ?? "–")</td>
+                            <td class="num">@Fmt.Money(a.AppliedAmount)</td>
+                            <td>@d.Names.GetValueOrDefault(a.CreatedBy)<span class="d-block cell-sub">@Fmt.DateTime(a.CreatedAt)</span></td>
+                            <td class="text-end">
+                                @if (a.AppliedRunId == null && !locked && a.Month == d.Month)
+                                {
+                                    <button type="button" class="btn btn-ghost btn-sm" data-confirm-post="/admin/payroll/adjustments/@a.Id/delete" data-confirm-title="Xóa khoản này?"
+                                            data-confirm-text="@StatusDisplay.Of(StatusDisplay.PayAdjustmentKinds, a.Kind).Label @Fmt.Money(a.Amount) của @d.Names.GetValueOrDefault(a.UserId) bị xóa; thao tác ghi vào nhật ký."
+                                            data-confirm-ok="Xóa khoản"><i class="bi bi-trash3" aria-hidden="true"></i>Xóa</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if (!locked)
+    {
+        <h3 class="payslip-sub mt-3">Thêm khoản</h3>
+        <form asp-antiforgery="true" method="post" action="/admin/payroll/adjustments" data-api-form autocomplete="off" novalidate>
+            <input type="hidden" name="cinemaId" value="@d.Cinema.Id" />
+            <input type="hidden" name="month" value="@monthKey" />
+            <div class="form-grid cols-2">
+                <div>
+                    <label class="form-label" for="pa-user">Nhân viên <span class="req" aria-hidden="true">*</span></label>
+                    <select id="pa-user" name="userId" class="form-select">
+                        <option value="">Chọn nhân viên</option>
+                        @foreach (var u in d.Staff) { <option value="@u.Id">@u.FullName · @StatusDisplay.RoleLabel(u.Role)</option> }
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label" for="pa-kind">Loại <span class="req" aria-hidden="true">*</span></label>
+                    <select id="pa-kind" name="kind" class="form-select" data-adjust-kind>
+                        @foreach (var k in PayAdjustmentKind.All) { <option value="@k">@StatusDisplay.Of(StatusDisplay.PayAdjustmentKinds, k).Label</option> }
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label" for="pa-amount">Số tiền <span class="req" aria-hidden="true">*</span></label>
+                    <div class="input-money"><input id="pa-amount" class="form-control" inputmode="numeric" autocomplete="off" data-money="pa-amount-raw" /></div>
+                    <input type="hidden" id="pa-amount-raw" name="amount" />
+                </div>
+                <div data-decision-field hidden>
+                    <label class="form-label" for="pa-decision">Số quyết định <span class="req" aria-hidden="true">*</span></label>
+                    <input id="pa-decision" name="decisionNo" class="form-control" maxlength="50" placeholder="Ví dụ: 12/QĐ-BT" />
+                </div>
+                <div class="span-2">
+                    <label class="form-label" for="pa-reason">Lý do <span class="req" aria-hidden="true">*</span></label>
+                    <textarea id="pa-reason" name="reason" class="form-control" rows="2" maxlength="300" placeholder="Từ 5 đến 300 ký tự; nhân viên thấy lý do này trên phiếu lương"></textarea>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary mt-3"><i class="bi bi-plus-lg" aria-hidden="true"></i>Ghi khoản</button>
+        </form>
+    }
+</section>
+
+<div class="modal fade" id="slip-modal" tabindex="-1" aria-labelledby="slip-title" aria-modal="true" role="dialog">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <div class="modal-content">
+            <div class="modal-header"><h2 class="modal-title" id="slip-title">Chi tiết lương</h2></div>
+            <div class="modal-body" data-slip-body aria-live="polite"><p class="text-muted mb-0">Đang tải…</p></div>
+            <div class="modal-footer"><button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Đóng</button></div>
+        </div>
+    </div>
+</div>
+@section Scripts {
+    <script src="~/js/pages/staff.js" asp-append-version="true"></script>
+    <script src="~/js/pages/payroll.js" asp-append-version="true"></script>
+}

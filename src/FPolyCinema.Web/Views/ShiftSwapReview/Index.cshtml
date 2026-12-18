@@ -1,0 +1,137 @@
+@model SwapReviewVm
+@* Đổi ca của rạp /ops/shift-swaps (UI A22, SPEC 3.19-07, 3.19-08, 3.19-11): yêu cầu chờ duyệt kèm kết quả kiểm lại với lịch hiện tại,
+   bảng mọi yêu cầu theo bộ lọc. Quản lý ca chỉ xem; quản lý rạp duyệt, từ chối. Người là một bên của yêu cầu không tự duyệt. *@
+@{
+    Layout = "_LayoutAdmin";
+    ViewData["Title"] = "Đổi ca";
+    var d = Model.Data;
+    string ShiftText(DateTime start, DateTime end) => $"{Fmt.WeekdayDate(start)} {Fmt.Time(start)}–{Fmt.Time(end)}";
+}
+<partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Đổi ca", Description = $"{Model.Cinema.Name} · yêu cầu {ShiftSwapService.HistoryDays} ngày gần đây và các ngày tới", Crumbs = new() { new("Nhân sự"), new("Đổi ca") } })" />
+<form class="filter-bar" method="get" action="/ops/shift-swaps">
+    @if (Model.Cinemas.Count > 1)
+    {
+        <label class="visually-hidden" for="sr-cinema">Rạp</label>
+        <select id="sr-cinema" name="cinemaId" class="form-select">
+            @foreach (var c in Model.Cinemas) { <option value="@c.Id" selected="@(c.Id == Model.Cinema.Id)">@c.Name</option> }
+        </select>
+    }
+    else
+    {
+        <input type="hidden" name="cinemaId" value="@Model.Cinema.Id" />
+    }
+    <label class="visually-hidden" for="sr-status">Trạng thái</label>
+    <select id="sr-status" name="status" class="form-select">
+        <option value="">Mọi trạng thái</option>
+        @foreach (var s in ShiftSwapStatus.All) { <option value="@s" selected="@(s == d.Status)">@StatusDisplay.Of(StatusDisplay.ShiftSwapStatuses, s).Label</option> }
+    </select>
+    <button type="submit" class="btn btn-secondary">Xem</button>
+</form>
+
+<section class="card-ui card-ui-body mb-4" aria-labelledby="sr-pending">
+    <h2 class="card-ui-title" id="sr-pending">Chờ duyệt <span class="text-muted num">(@d.Pending.Count)</span></h2>
+    @if (d.Pending.Count == 0)
+    {
+        <p class="text-muted mb-0">Không có yêu cầu nào chờ duyệt.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table">
+                <caption class="visually-hidden">Yêu cầu đổi ca chờ duyệt</caption>
+                <thead>
+                    <tr><th scope="col">Kiểu</th><th scope="col">Trước khi đổi</th><th scope="col">Sau khi đổi</th><th scope="col">Kiểm lại với lịch hiện tại</th>
+                        @if (Model.CanEdit) { <th scope="col"><span class="visually-hidden">Thao tác</span></th> }</tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in d.Pending)
+                    {
+                        var r = p.Row.Request;
+                        var shift = $"{ShiftText(r.ShiftStartAt, r.ShiftEndAt)} · {p.Row.Position}";
+                        var targetShift = r.Kind == ShiftSwapKind.Swap ? $"{ShiftText(r.TargetShiftStartAt!.Value, r.TargetShiftEndAt!.Value)} · {p.Row.TargetPosition}" : null;
+                        var self = ShiftSwapRules.IsSelfApproval(Model.SelfId, r.ShiftUserId, r.TargetUserId);
+                        <tr>
+                            <td class="cell-wide"><partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.ShiftSwapKinds, r.Kind))" />
+                                <span class="d-block cell-sub num">Hạn duyệt @Fmt.DateTime(r.ExpiresAt)</span>
+                                @if (!string.IsNullOrEmpty(r.Reason)) { <span class="d-block cell-sub">@r.Reason</span> }</td>
+                            <td class="cell-wide">
+                                <span class="d-block"><span class="cell-main">@p.Row.RequesterName</span>: <span class="num">@shift</span></span>
+                                @if (targetShift != null) { <span class="d-block"><span class="cell-main">@p.Row.TargetName</span>: <span class="num">@targetShift</span></span> }
+                            </td>
+                            <td class="cell-wide">
+                                <span class="d-block"><span class="cell-main">@p.Row.TargetName</span>: <span class="num">@shift</span>@(r.TargetConsent ? " (đồng ý làm thêm)" : null)</span>
+                                @if (targetShift != null) { <span class="d-block"><span class="cell-main">@p.Row.RequesterName</span>: <span class="num">@targetShift</span>@(r.RequesterConsent ? " (đồng ý làm thêm)" : null)</span> }
+                            </td>
+                            <td class="cell-wide">
+                                @if (p.Blocks.Count == 0)
+                                {
+                                    <span class="status-badge tone-success">Không vi phạm quy tắc xếp lịch</span>
+                                    @if (p.Overtime.Count > 0) { <ul class="mb-0 mt-1 ps-3 small">@foreach (var o in p.Overtime) { <li>@o</li> }</ul> }
+                                }
+                                else
+                                {
+                                    <ul class="mb-0 ps-3 small text-danger-fg">@foreach (var b in p.Blocks) { <li>@b</li> }</ul>
+                                }
+                            </td>
+                            @if (Model.CanEdit)
+                            {
+                                <td class="text-end">
+                                    @if (self)
+                                    {
+                                        <span class="small text-muted">Quản lý khác duyệt</span>
+                                    }
+                                    else
+                                    {
+                                        <div class="d-flex flex-column align-items-end gap-1">
+                                        <form asp-antiforgery="true" method="post" action="/ops/shift-swaps/@r.Id/approve" data-api-form>
+                                            <button type="submit" class="btn btn-primary btn-sm" disabled="@(p.Blocks.Count > 0)"><i class="bi bi-check2" aria-hidden="true"></i>Duyệt</button>
+                                        </form>
+                                        <button type="button" class="btn btn-ghost btn-sm" data-leave-note="/ops/shift-swaps/@r.Id/reject" data-note-title="Từ chối đổi ca · @p.Row.RequesterName"
+                                                data-note-submit="Từ chối" data-note-text="@ShiftSwapService.Describe(r, p.Row.RequesterName, p.Row.TargetName)"><i class="bi bi-x-lg" aria-hidden="true"></i>Từ chối</button>
+                                        </div>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <p class="small text-muted mt-3 mb-0">Duyệt thì ca chuyển sang người nhận, giữ nguyên ca trên lịch và lượt chấm công gắn vào ca đó. Máy chủ kiểm lại toàn bộ quy tắc xếp lịch lúc bấm duyệt.</p>
+</section>
+
+<section class="card-ui card-ui-body" aria-labelledby="sr-all">
+    <h2 class="card-ui-title" id="sr-all">Mọi yêu cầu</h2>
+    @if (d.Requests.Count == 0)
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-arrow-left-right", Title = "Không có yêu cầu nào", Text = "Chưa có yêu cầu đổi ca khớp bộ lọc." })" />
+    }
+    else
+    {
+        <partial name="_SwapTable" model="@(new SwapTableVm(d.Requests, true, false, Model.SelfId))" />
+    }
+</section>
+
+@if (Model.CanEdit)
+{
+    <div class="modal fade" id="leave-note-modal" tabindex="-1" aria-labelledby="swap-note-title" aria-modal="true" role="dialog">
+        <div class="modal-dialog modal-dialog-centered">
+            <form asp-antiforgery="true" class="modal-content" method="post" action="/ops/shift-swaps" data-api-form autocomplete="off" novalidate>
+                <div class="modal-header"><h2 class="modal-title" id="swap-note-title" data-note-title>Lý do</h2></div>
+                <div class="modal-body">
+                    <p data-note-text></p>
+                    <label class="form-label" for="sn-note">Lý do <span class="req" aria-hidden="true">*</span></label>
+                    <textarea id="sn-note" name="note" class="form-control" rows="3" maxlength="300" placeholder="Từ 5 đến 300 ký tự; hai nhân viên sẽ thấy lý do này"></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-danger" data-note-submit>Xác nhận</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+@section Scripts {
+    <script src="~/js/pages/staff.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,13 @@
+@model ApproverSelectVm
+@* Ô chọn quản lý nhập PIN xác nhận; danh sách đã bỏ người đang thao tác (SPEC 2.5-15). *@
+<label class="form-label" for="@Model.Id">@Model.Label <span class="req" aria-hidden="true">*</span></label>
+<select id="@Model.Id" name="approverId" class="form-select">
+    @foreach (var s in Model.Supervisors)
+    {
+        <option value="@s.Id">@s.FullName · @StatusDisplay.RoleLabel(s.Role)</option>
+    }
+</select>
+@if (Model.Supervisors.Count == 0)
+{
+    <p class="field-error">Rạp chưa có quản lý nào khác có PIN để xác nhận. Bạn không tự xác nhận được thao tác của mình.</p>
+}

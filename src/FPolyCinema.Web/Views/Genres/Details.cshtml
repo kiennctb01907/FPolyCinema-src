@@ -1,0 +1,59 @@
+@model GenreDetailsVm
+@* A14. Chi tiết thể loại phim: thông tin và các phim thuộc thể loại. *@
+@{
+    Layout = "_LayoutAdmin";
+    var g = Model.Genre;
+    ViewData["Title"] = g.Name;
+    ViewData["Crumbs"] = new List<Crumb> { new("Phim và lịch chiếu"), new("Thể loại phim", "/admin/genres"), new(g.Name) };
+    var header = new PageHeaderVm { Title = g.Name, Description = $"{Model.MovieTotal} phim thuộc thể loại này.", Crumbs = new() { new("Thể loại phim", "/admin/genres"), new(g.Name) } };
+    if (Model.CanManage)
+    {
+        header.Actions = @<text>
+            <button type="button" class="btn btn-secondary" data-name="@g.Name" data-check-url="/admin/genres/@g.Id/delete-check" data-delete-url="/admin/genres/@g.Id/delete"
+                    data-deactivate-url="/admin/genres/@g.Id/set-active" data-deactivate-done="Đã ngưng thể loại này" data-after-delete="/admin/genres"><i class="bi bi-trash" aria-hidden="true"></i>Xóa</button>
+            <a class="btn btn-primary" href="/admin/genres/@g.Id/edit"><i class="bi bi-pencil" aria-hidden="true"></i>Sửa</a>
+        </text>;
+    }
+}
+<partial name="_PageHeader" model="header" />
+<div class="row g-4">
+    <div class="col-12 col-lg-4">
+        <section class="card-ui card-ui-body" aria-labelledby="info">
+            <h2 class="card-ui-title" id="info">Thông tin</h2>
+            <dl class="detail-list">
+                <dt>Tên thể loại</dt><dd>@g.Name</dd>
+                <dt>Mã</dt><dd>@g.Code</dd>
+                <dt>Mô tả</dt><dd>@(g.Description ?? "Chưa có mô tả")</dd>
+                <dt>Trạng thái</dt><dd><partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.Active, g.Active ? "true" : "false"))" /></dd>
+                <dt>Số phim</dt><dd class="num">@Fmt.Number(Model.MovieTotal)</dd>
+            </dl>
+        </section>
+    </div>
+    <div class="col-12 col-lg-8">
+        <section aria-labelledby="movies">
+            <h2 class="h5" id="movies">Các phim thuộc thể loại</h2>
+            @if (Model.Movies.Count == 0)
+            {
+                <div class="card-ui"><partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-film", Title = "Chưa có phim nào", Text = "Thể loại này chưa có phim. Bạn mở hồ sơ phim và chọn thể loại này.", ActionLabel = Model.CanManage ? "Thêm phim" : null, ActionUrl = "/admin/movies/create" })" /></div>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead><tr><th scope="col">Phim</th><th scope="col" class="num">Thời lượng</th><th scope="col">Trạng thái</th></tr></thead>
+                        <tbody>
+                            @foreach (var row in Model.Movies)
+                            {
+                                <tr>
+                                    <td class="cell-title"><a class="cell-main" href="/admin/movies/@row.Movie.Id">@row.Movie.Title</a></td>
+                                    <td class="num" data-label="Thời lượng">@Fmt.Duration(row.Movie.DurationMinutes)</td>
+                                    <td data-label="Trạng thái"><partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.Active, row.Movie.Active ? "true" : "false"))" /></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </div>
+</div>

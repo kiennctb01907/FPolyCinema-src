@@ -1,0 +1,60 @@
+@using FPolyCinema.Web.Services
+@* C7. Trợ lý đặt vé (UI C7-01 → C7-09, UI C1-06, SPEC 4.2, 4.4):
+   - Nút trợ lý AI nổi ở góc phải dưới, hình tròn 56px.
+   - Panel 380 × 600px trên desktop, sheet toàn màn hình trên điện thoại; đầu panel có nút ☰ (chỉ khách đã đăng nhập), tiêu đề "Trợ lý đặt vé" và nút đóng.
+   - Câu trả lời dạng khối do assistant.js dựng (TEXT không bong bóng, dải thẻ phim, thẻ rạp, chip suất, thẻ đặt vé, khối xin vị trí), dòng thu gọn
+     "Xem quá trình thực hiện", chip gợi ý của server căn phải, dòng "Câu trả lời có hữu ích không?".
+   - Ngăn kéo lịch sử: danh sách cuộc trò chuyện, nút "Cuộc trò chuyện mới", nút xóa từng cuộc.
+   - Ô nhập có nút micro khi trình duyệt hỗ trợ nhận dạng giọng nói; nút tròn ⌄ cuộn xuống tin mới nhất. *@
+@{
+    var isCustomer = User.IsInRole(Roles.Customer);
+}
+<div class="assistant" data-assistant data-customer="@(isCustomer ? "1" : "0")" data-signed-in="@(User.Identity?.IsAuthenticated == true ? "1" : "0")">
+    <button type="button" class="assistant-fab" data-assistant-open aria-label="Mở trợ lý đặt vé" aria-expanded="false" aria-controls="assistant-panel" title="Trợ lý đặt vé AI">
+        <i class="bi bi-stars" aria-hidden="true"></i>
+    </button>
+    <section class="assistant-panel" id="assistant-panel" role="dialog" aria-labelledby="assistant-title" hidden>
+        <header class="assistant-head">
+            @if (isCustomer)
+            {
+                <button type="button" class="btn btn-ghost btn-icon btn-sm" data-assistant-history aria-label="Các cuộc trò chuyện" aria-expanded="false" aria-controls="assistant-drawer" title="Các cuộc trò chuyện"><i class="bi bi-list" aria-hidden="true"></i></button>
+            }
+            <span class="assistant-avatar" aria-hidden="true"><i class="bi bi-stars"></i></span>
+            <div class="min-w-0 flex-grow-1">
+                <h2 id="assistant-title">Trợ lý đặt vé</h2>
+                <span class="assistant-sub">Tìm phim, rạp gần bạn, suất và ghế đẹp</span>
+            </div>
+            <button type="button" class="btn btn-ghost btn-icon btn-sm" data-assistant-reset aria-label="Bắt đầu lại hội thoại" title="Bắt đầu lại"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>
+            <button type="button" class="btn btn-ghost btn-icon btn-sm" data-assistant-close aria-label="Đóng trợ lý"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        </header>
+        @if (isCustomer)
+        {
+            <div class="assistant-drawer" id="assistant-drawer" data-assistant-drawer hidden>
+                <div class="assistant-drawer-head">
+                    <h3>Cuộc trò chuyện</h3>
+                    <button type="button" class="btn btn-ghost btn-icon btn-sm" data-assistant-drawer-close aria-label="Đóng danh sách"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm w-100" data-assistant-new><i class="bi bi-plus-lg" aria-hidden="true"></i>Cuộc trò chuyện mới</button>
+                <ul class="assistant-convs" data-assistant-convs aria-label="Các cuộc trò chuyện gần đây"></ul>
+            </div>
+        }
+        <div class="assistant-log" data-assistant-log role="log" aria-live="polite" aria-label="Hội thoại với trợ lý">
+            <div class="agent-text agent-greeting">Xin chào! Bạn muốn xem phim gì, vào lúc nào và đi mấy người? Mình có thể gợi ý phim đang hot, tìm rạp gần bạn và chọn giúp cụm ghế đẹp nhất.</div>
+        </div>
+        <button type="button" class="assistant-down" data-assistant-down aria-label="Cuộn xuống tin mới nhất" hidden><i class="bi bi-chevron-down" aria-hidden="true"></i></button>
+        <div class="assistant-chips" data-assistant-chips aria-label="Câu hỏi gợi ý">
+            @foreach (var c in BookingAgentService.StartChips())
+            {
+                <button type="button" class="chip-btn" data-chip>@c.Text</button>
+            }
+        </div>
+        <form class="assistant-input" data-assistant-form autocomplete="off">
+            <label for="assistant-text" class="visually-hidden">Câu hỏi cho trợ lý</label>
+            <input id="assistant-text" name="text" class="form-control" maxlength="@BookingAgentService.MaxMessageLength" placeholder="Ví dụ: Tối thứ 7 này 3 người xem phim hành động…" />
+            <button type="button" class="btn btn-ghost btn-icon assistant-mic" data-assistant-mic aria-pressed="false" aria-label="Nói câu hỏi" title="Giọng nói do trình duyệt chuyển thành chữ" hidden><i class="bi bi-mic" aria-hidden="true"></i></button>
+            <button type="submit" class="btn btn-primary btn-icon" aria-label="Gửi câu hỏi"><i class="bi bi-send" aria-hidden="true"></i></button>
+        </form>
+        <p class="assistant-mic-hint" data-assistant-mic-hint hidden>Giọng nói do trình duyệt chuyển thành chữ</p>
+    </section>
+</div>
+<script src="~/js/pages/assistant.js" asp-append-version="true"></script>

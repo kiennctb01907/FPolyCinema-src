@@ -1,0 +1,23 @@
+@model AccountMonthVm
+@* Một tháng của phần "Đã xem và đã hủy" (UI C5-06): tiêu đề "Tháng 11/2026 · 9 đơn", rồi các đơn; đơn đã xem có nút "Đánh giá phim" hoặc
+   "Sửa đánh giá" nằm trong cùng thẻ, bên phải (SPEC 3.22-08, UI C5-05). *@
+<section class="account-month" aria-label="Tháng @Model.Month.ToString("MM/yyyy")">
+    <h3 class="account-month-title">Tháng @Model.Month.ToString("MM/yyyy") <span class="text-muted fw-normal">· @Model.Bills.Count đơn</span></h3>
+    <div class="account-bills">
+        @foreach (var b in Model.Bills)
+        {
+            if (b.Status == BillStatus.Finish && Model.WatchedBills.TryGetValue(b.Id, out var movieId))
+            {
+                var reviewed = Model.ReviewedMovies.Contains(movieId);
+                <div class="account-bill-item">
+                    <partial name="_AccountBill" model="b" />
+                    <a class="btn btn-secondary btn-sm account-bill-review" href="/movies/@movieId#danh-gia"><i class="bi @(reviewed ? "bi-pencil" : "bi-star")" aria-hidden="true"></i>@(reviewed ? "Sửa đánh giá" : "Đánh giá phim")<span class="visually-hidden"> @b.MovieTitle</span></a>
+                </div>
+            }
+            else
+            {
+                <partial name="_AccountBill" model="b" />
+            }
+        }
+    </div>
+</section>

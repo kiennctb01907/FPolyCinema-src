@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" aria-label="Ghế VIP">
+  <rect width="640" height="360" fill="#111827"/>
+  <path d="M80 70 Q 320 20 560 70" fill="none" stroke="#BFDBFE" stroke-opacity="0.6" stroke-width="6"/>
+  <rect x="235" y="120" width="170" height="130" rx="26" fill="#F59E0B"/>
+  <rect x="213" y="190" width="26" height="90" rx="10" fill="#F59E0B" fill-opacity="0.8"/>
+  <rect x="401" y="190" width="26" height="90" rx="10" fill="#F59E0B" fill-opacity="0.8"/>
+  <rect x="245" y="240" width="150" height="40" rx="12" fill="#F59E0B" fill-opacity="0.6"/>
+  <text x="320" y="325" text-anchor="middle" font-family="'Be Vietnam Pro', 'Segoe UI', Roboto, Arial, sans-serif" font-size="28" font-weight="700" fill="#FFFFFF">Ghế VIP</text>
+</svg>

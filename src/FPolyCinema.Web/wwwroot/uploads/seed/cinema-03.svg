@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="FPoly Cinema Cầu Giấy">
+  <defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0C4A6E"/><stop offset="1" stop-color="#0B0F19"/></linearGradient></defs>
+  <rect width="1200" height="675" fill="url(#cg)"/>
+  <g fill="#FFFFFF" fill-opacity="0.08">
+    <rect x="60" y="354" width="110" height="321" rx="6"/>
+    <rect x="200" y="337" width="110" height="338" rx="6"/>
+    <rect x="340" y="398" width="110" height="277" rx="6"/>
+    <rect x="480" y="377" width="110" height="298" rx="6"/>
+    <rect x="620" y="476" width="110" height="199" rx="6"/>
+    <rect x="760" y="407" width="110" height="268" rx="6"/>
+    <rect x="900" y="390" width="110" height="285" rx="6"/>
+    <rect x="1040" y="476" width="110" height="199" rx="6"/>
+  </g>
+  <rect x="300" y="230" width="600" height="300" rx="18" fill="#111827" stroke="#E50914" stroke-width="6"/>
+  <text x="600" y="330" text-anchor="middle" font-family="'Be Vietnam Pro', 'Segoe UI', Roboto, Arial, sans-serif" font-size="40" font-weight="700" fill="#E50914">FPOLY CINEMA</text>
+  <text x="600" y="400" text-anchor="middle" font-family="'Be Vietnam Pro', 'Segoe UI', Roboto, Arial, sans-serif" font-size="34" font-weight="600" fill="#FFFFFF">Cầu Giấy</text>
+  <text x="600" y="460" text-anchor="middle" font-family="'Be Vietnam Pro', 'Segoe UI', Roboto, Arial, sans-serif" font-size="26" fill="#FFFFFF" fill-opacity="0.75">Hà Nội</text>
+</svg>

@@ -1,0 +1,30 @@
+@model MoviesVm
+@* Vùng kết quả của C8: tab Đang chiếu, Sắp chiếu có số đếm theo bộ lọc; lưới thẻ phim 5/4/3/2 cột; không có kết quả thì trạng thái rỗng có nút "Xóa bộ lọc". *@
+@{
+    var list = Model.Tab == "now" ? Model.NowShowing : Model.ComingSoon;
+}
+<nav class="page-tabs mb-4" aria-label="Danh sách phim">
+    <a class="@(Model.Tab == "now" ? "active" : null)" href="@Model.Url(tab: "now")" data-movie-tab-link="now" aria-current="@(Model.Tab == "now" ? "page" : null)">Đang chiếu <span class="count-pill">@Model.NowShowing.Count</span></a>
+    <a class="@(Model.Tab == "soon" ? "active" : null)" href="@Model.Url(tab: "soon")" data-movie-tab-link="soon" aria-current="@(Model.Tab == "soon" ? "page" : null)">Sắp chiếu <span class="count-pill">@Model.ComingSoon.Count</span></a>
+</nav>
+@if (list.Count == 0 && Model.Filtering)
+{
+    <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-search", Title = "Không có phim phù hợp", Text = "Bạn thử tên khác hoặc bỏ bớt bộ lọc thể loại, nhãn tuổi, định dạng.", ActionLabel = "Xóa bộ lọc", ActionUrl = "/movies?tab=" + Model.Tab, ActionIcon = "bi-funnel" })" />
+}
+else if (list.Count == 0)
+{
+    <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-film", Title = Model.Tab == "now" ? "Chưa có phim đang chiếu" : "Chưa có phim sắp chiếu", Text = "Lịch chiếu mới sẽ sớm được cập nhật.", ActionLabel = "Về trang chủ", ActionUrl = "/", ActionIcon = "bi-house" })" />
+}
+else
+{
+    @if (Model.Tab == "soon" && Model.Format != null)
+    {
+        <p class="small text-muted">Phim sắp chiếu chưa có lịch chiếu nên không lọc theo định dạng.</p>
+    }
+    <div class="movie-grid">
+        @foreach (var m in list)
+        {
+            <partial name="_MovieCard" model="m" />
+        }
+    </div>
+}

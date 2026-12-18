@@ -1,0 +1,70 @@
+@model PersonListVm
+@* Bảng nghệ sĩ A25: ảnh tròn 40px, tên (kèm tên thật), khu vực, số phim tham gia (canh phải), trạng thái (công tắc), thao tác. *@
+@if (Model.People.Count == 0)
+{
+    if (Model.HasFilter)
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-search", Title = "Không có nghệ sĩ phù hợp", Text = "Thử đổi từ khóa hoặc bỏ bớt bộ lọc.", ActionLabel = "Xóa bộ lọc", ActionUrl = "/admin/people", ActionIcon = "bi-funnel" })" />
+    }
+    else
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-person-video2", Title = "Chưa có nghệ sĩ nào", Text = "Thêm đạo diễn, diễn viên để gắn vào phim.", ActionLabel = "Thêm nghệ sĩ", ActionUrl = "/admin/people/create" })" />
+    }
+}
+else
+{
+    <p class="small text-muted mb-2">Có <span class="num">@Model.Result.Total</span> nghệ sĩ</p>
+    <div class="table-wrap">
+        <table class="data-table">
+            <caption class="visually-hidden">Danh sách nghệ sĩ</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Nghệ sĩ</th>
+                    <th scope="col">Khu vực</th>
+                    <th scope="col" class="num">Số phim</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col" class="col-actions">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Model.People)
+                {
+                    var p = row.Person;
+                    var active = StatusDisplay.Of(StatusDisplay.Active, p.Active);
+                    <tr>
+                        <td class="cell-title">
+                            <div class="d-flex align-items-center gap-3">
+                                <img class="thumb thumb-round" src="@(p.PhotoUrl ?? "/img/placeholder-poster.svg")" width="40" height="40" alt="" loading="lazy" onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" />
+                                <div>
+                                    <a class="cell-main" href="/admin/people/@p.Id/edit">@p.Name</a>
+                                    @if (!string.IsNullOrEmpty(p.RealName))
+                                    {
+                                        <div class="small text-muted">@p.RealName</div>
+                                    }
+                                </div>
+                            </div>
+                        </td>
+                        <td data-label="Khu vực">@PersonRegion.Display(p.Region)</td>
+                        <td class="num" data-label="Số phim">@row.MovieCount</td>
+                        <td data-label="Trạng thái">
+                            <label class="form-check form-switch active-switch">
+                                <input class="form-check-input" type="checkbox" role="switch" checked="@p.Active" data-active-url="/admin/people/@p.Id/set-active" data-on-done="Đã bật hoạt động nghệ sĩ" data-off-done="Đã ngưng hoạt động nghệ sĩ" aria-label="Đang hoạt động: @p.Name" />
+                                <span data-active-label>@active.Label</span>
+                            </label>
+                        </td>
+                        <td class="col-actions">
+                            <a class="btn btn-ghost btn-icon btn-sm" href="/people/@p.Slug" target="_blank" rel="noopener" aria-label="Xem trang khách của @p.Name (mở tab mới)" data-bs-toggle="tooltip" title="Xem trang khách"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+                            <a class="btn btn-ghost btn-icon btn-sm" href="/admin/people/@p.Id/edit" aria-label="Sửa @p.Name" data-bs-toggle="tooltip" title="Sửa"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                            <button type="button" class="btn btn-ghost btn-icon btn-sm" aria-label="Xóa @p.Name" data-bs-toggle="tooltip" title="Xóa"
+                                    data-name="@p.Name" data-check-url="/admin/people/@p.Id/delete-check" data-delete-url="/admin/people/@p.Id/delete"
+                                    data-deactivate-url="/admin/people/@p.Id/set-active" data-deactivate-text="Ngưng hoạt động nghệ sĩ này" data-deactivate-done="Đã ngưng hoạt động nghệ sĩ">
+                                <i class="bi bi-trash" aria-hidden="true"></i>
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Pagination" model="@(new PaginationVm { Page = Model.Result.Page, PageCount = Model.Result.PageCount, Label = Model.Result.Label, UrlFor = p => QueryUrl.With(Context.Request, "page", p == 1 ? null : p.ToString()) })" />
+}

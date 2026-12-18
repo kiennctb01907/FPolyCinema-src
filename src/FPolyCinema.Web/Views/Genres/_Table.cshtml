@@ -1,0 +1,71 @@
+@model GenreListVm
+@* Bảng thể loại phim (tải lại bằng ui.loadRegion khi lọc, tìm, đổi trang). *@
+@if (Model.Result.Total == 0)
+{
+    if (Model.HasFilter)
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-search", Title = "Không có thể loại nào phù hợp", Text = "Không có thể loại phù hợp – thử đổi từ khóa hoặc bỏ bớt bộ lọc.", ActionLabel = "Xóa bộ lọc", ActionUrl = "/admin/genres", ActionIcon = "bi-funnel" })" />
+    }
+    else
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-collection-play", Title = "Chưa có thể loại nào", Text = "Thêm thể loại đầu tiên để gắn cho phim.", ActionLabel = Model.CanManage ? "Thêm thể loại" : null, ActionUrl = "/admin/genres/create" })" />
+    }
+}
+else
+{
+    <div class="table-wrap">
+        <table class="data-table">
+            <caption class="visually-hidden">Danh sách thể loại phim</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Thể loại</th>
+                    <th scope="col" class="col-opt">Mô tả</th>
+                    <th scope="col" class="num">Số phim</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col" class="col-actions">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Model.Result.Items)
+                {
+                    var g = row.Genre;
+                    var active = StatusDisplay.Of(StatusDisplay.Active, g.Active);
+                    <tr>
+                        <td class="cell-title">
+                            <a class="cell-main" href="/admin/genres/@g.Id">@g.Name</a>
+                            <div class="cell-sub">@g.Code</div>
+                        </td>
+                        <td class="col-opt" data-label="Mô tả">@(g.Description ?? "Chưa có mô tả")</td>
+                        <td class="num" data-label="Số phim">@Fmt.Number(row.MovieCount)</td>
+                        <td data-label="Trạng thái">
+                            @if (Model.CanManage)
+                            {
+                                <label class="form-check form-switch active-switch">
+                                    <input class="form-check-input" type="checkbox" role="switch" checked="@g.Active" data-active-url="/admin/genres/@g.Id/set-active" aria-label="Đang hoạt động: @g.Name" />
+                                    <span data-active-label>@active.Label</span>
+                                </label>
+                            }
+                            else
+                            {
+                                <partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.Active, g.Active ? "true" : "false"))" />
+                            }
+                        </td>
+                        <td class="col-actions">
+                            <a class="btn btn-ghost btn-icon btn-sm" href="/admin/genres/@g.Id" aria-label="Xem chi tiết @g.Name" data-bs-toggle="tooltip" title="Xem chi tiết"><i class="bi bi-eye" aria-hidden="true"></i></a>
+                            @if (Model.CanManage)
+                            {
+                                <a class="btn btn-ghost btn-icon btn-sm" href="/admin/genres/@g.Id/edit" aria-label="Sửa @g.Name" data-bs-toggle="tooltip" title="Sửa"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                                <button type="button" class="btn btn-ghost btn-icon btn-sm" aria-label="Xóa @g.Name" data-bs-toggle="tooltip" title="Xóa"
+                                        data-name="@g.Name" data-check-url="/admin/genres/@g.Id/delete-check" data-delete-url="/admin/genres/@g.Id/delete"
+                                        data-deactivate-url="/admin/genres/@g.Id/set-active" data-deactivate-text="Ngưng hoạt động" data-deactivate-done="Đã ngưng thể loại này">
+                                    <i class="bi bi-trash" aria-hidden="true"></i>
+                                </button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Pagination" model="@(new PaginationVm { Page = Model.Result.Page, PageCount = Model.Result.PageCount, Label = Model.Result.Label, UrlFor = p => QueryUrl.With(Context.Request, "page", p == 1 ? null : p.ToString()) })" />
+}

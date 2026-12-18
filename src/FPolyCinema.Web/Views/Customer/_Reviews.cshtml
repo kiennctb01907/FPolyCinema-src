@@ -1,0 +1,101 @@
+@model MovieReviewBlock
+@* Khối "Đánh giá" của trang phim (UI C2-11, C2-12; SPEC 3.22-04..07): bên trái điểm trung bình, hàng sao, số lượt, phân bố 5→1 sao;
+   bên phải "Đánh giá của bạn" (form, đánh giá của mình có Sửa/Xóa, ghi chú bị ẩn, câu giải thích chưa đủ điều kiện, nút đăng nhập) và danh sách nhận xét. *@
+@{
+    var s = Model.Summary;
+    var mine = Model.Mine;
+    var returnUrl = Uri.EscapeDataString($"/movies/{Model.MovieId}#danh-gia");
+}
+<section class="site-section" id="danh-gia" aria-labelledby="review-title">
+    <h2 id="review-title">Đánh giá</h2>
+    <div class="review-layout">
+        <div class="review-summary">
+            @if (s.Count > 0)
+            {
+                <p class="review-score"><span class="num">@ReviewRules.FormatScore(s.Average)</span><span class="review-score-max">/5</span></p>
+                <partial name="_Stars" model="s.Average" />
+                <p class="small text-muted mt-1"><span class="num">@Fmt.Number(s.Count)</span> lượt đánh giá của khách đã xem tại rạp</p>
+                <ul class="rating-bars" aria-label="Phân bố số sao">
+                    @for (var star = ReviewRules.MaxRating; star >= ReviewRules.MinRating; star--)
+                    {
+                        <li>
+                            <span class="rating-bars-label">@star <i class="bi bi-star-fill" aria-hidden="true"></i><span class="visually-hidden"> sao</span></span>
+                            <span class="rating-bar" aria-hidden="true"><span class="rating-bar-fill" style="--pct: @s.Percent(star)%"></span></span>
+                            <span class="rating-bars-count num">@Fmt.Number(s.ByStars[star])<span class="visually-hidden"> lượt</span></span>
+                        </li>
+                    }
+                </ul>
+            }
+            else
+            {
+                <p class="review-score is-empty"><span class="num">–</span><span class="review-score-max">/5</span></p>
+                <p class="small text-muted">Phim chưa có điểm đánh giá.</p>
+            }
+        </div>
+        <div class="review-main">
+            <div class="review-mine" aria-labelledby="mine-title">
+                <h3 id="mine-title" class="h6 mb-3">Đánh giá của bạn</h3>
+                @if (mine != null)
+                {
+                    <div class="review-mine-view" data-review-view>
+                        <div class="review-item-head">
+                            <partial name="_Stars" model="@((decimal)mine.Rating)" />
+                            <span class="small">@ReviewRules.RatingLabels[mine.Rating]</span>
+                        </div>
+                        <p class="review-item-meta">@Fmt.Date(mine.CreatedAt)@if (mine.UpdatedAt != null) { <span> · đã sửa</span> }</p>
+                        @if (!string.IsNullOrEmpty(mine.Content))
+                        {
+                            <p class="review-item-text">@mine.Content</p>
+                        }
+                        @if (mine.IsHidden)
+                        {
+                            <div class="alert-ui tone-warning" role="status">
+                                <i class="bi bi-eye-slash" aria-hidden="true"></i>
+                                <div>Đánh giá này đã bị quản lý rạp ẩn nên người khác không thấy và không tính vào điểm. Lý do: @mine.HiddenReason</div>
+                            </div>
+                        }
+                        <div class="d-flex flex-wrap gap-2">
+                            @if (Model.Access == ReviewAccess.CanReview)
+                            {
+                                <button type="button" class="btn btn-secondary btn-sm" data-review-edit><i class="bi bi-pencil" aria-hidden="true"></i>Sửa</button>
+                            }
+                            <button type="button" class="btn btn-ghost btn-sm" data-review-delete="/movies/@Model.MovieId/review/delete"><i class="bi bi-trash" aria-hidden="true"></i>Xóa</button>
+                        </div>
+                    </div>
+                    @if (Model.Access == ReviewAccess.CanReview)
+                    {
+                        <partial name="_ReviewForm" model="@(new ReviewFormVm(Model.MovieId, "edit", mine.Rating, mine.Content, true, true))" />
+                    }
+                }
+                else if (Model.Access == ReviewAccess.CanReview)
+                {
+                    <p class="small text-muted">Bạn đã xem phim này tại rạp. Chấm điểm và chia sẻ cảm nhận để giúp người khác chọn phim.</p>
+                    <partial name="_ReviewForm" model="@(new ReviewFormVm(Model.MovieId, "new", null, null, false, false))" />
+                }
+                else if (Model.Access == ReviewAccess.Guest)
+                {
+                    <p class="small text-muted">Bạn đã xem phim này tại rạp? Đăng nhập tài khoản thành viên để chấm điểm và nhận xét.</p>
+                    <a class="btn btn-secondary" href="/Login/Login?returnUrl=@returnUrl"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>Đăng nhập để đánh giá</a>
+                }
+                else if (Model.Access == ReviewAccess.NotWatched)
+                {
+                    <p class="small text-muted mb-0"><i class="bi bi-info-circle" aria-hidden="true"></i> @MovieReviewService.NotWatchedMessage</p>
+                }
+                else
+                {
+                    <p class="small text-muted mb-0"><i class="bi bi-info-circle" aria-hidden="true"></i> Chỉ tài khoản khách hàng đã xem phim tại rạp mới chấm điểm được.</p>
+                }
+            </div>
+            @if (Model.Items.Count == 0)
+            {
+                <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-chat-square-text", Title = "Chưa có đánh giá", Text = "Khách đã xem phim tại rạp sẽ là người đầu tiên chấm điểm phim này." })" />
+            }
+            else
+            {
+                <ul class="review-list" data-review-list aria-label="Nhận xét của khách">
+                    <partial name="_ReviewItems" model="@(new ReviewItemsVm(Model.MovieId, Model.Items, Model.Items.Count, Model.HasMore))" />
+                </ul>
+            }
+        </div>
+    </div>
+</section>

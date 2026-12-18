@@ -1,0 +1,123 @@
+@model AttendanceTableVm
+@* Bảng chấm công (UI P9-03, P9-06, A17-01, A17-04, A17-05): ca theo lịch, giờ vào, giờ ra, giờ có mặt, giờ tính công (SPEC 3.21-01), nguồn, trạng thái;
+   lượt đã sửa ghi người sửa và lý do. CanAdjust thì có nút Sửa và Duyệt làm thêm (trừ dòng của chính người xem, SelfId). CanRequest thì nhân viên
+   có nút Đề nghị sửa hoặc Báo thiếu lượt. *@
+@{
+    bool actions = Model.CanAdjust || Model.CanRequest;
+}
+<div class="table-wrap">
+    <table class="data-table">
+        <caption class="visually-hidden">Ca và lượt chấm công</caption>
+        <thead>
+            <tr>
+                @if (Model.ShowDate) { <th scope="col">Ngày</th> } else { <th scope="col">Nhân viên</th> }
+                <th scope="col">Ca theo lịch</th><th scope="col">Vào</th><th scope="col">Ra</th><th scope="col" class="num">Giờ có mặt</th><th scope="col" class="num">Tính công</th><th scope="col" class="num">Nghỉ</th><th scope="col">Nguồn</th><th scope="col">Trạng thái</th>
+                @if (actions) { <th scope="col" class="col-actions">Thao tác</th> }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var l in Model.Lines)
+            {
+                var t = l.Times;
+                var v = l.Verdict;
+                var pay = l.Pay;
+                bool pending = Model.Pending != null && (l.Attendance != null ? Model.Pending.Contains(l.Attendance.Id) : l.Shift != null && Model.Pending.Contains(-l.Shift.Id));
+                <tr>
+                    @if (Model.ShowDate)
+                    {
+                        <td class="text-nowrap">@Fmt.WeekdayDate(l.Shift?.StartAt ?? t!.In)</td>
+                    }
+                    else
+                    {
+                        <td><span class="cell-main">@l.UserName</span><span class="d-block cell-sub">@StatusDisplay.RoleLabel(l.Role)</span></td>
+                    }
+                    <td>
+                        @if (l.Shift != null)
+                        {
+                            <partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.Positions, l.Shift.Position))" />
+                            <span class="d-block cell-sub num">@Fmt.Time(l.Shift.StartAt) – @Fmt.Time(l.Shift.EndAt)</span>
+                        }
+                        else
+                        {
+                            <span class="text-muted">Không có ca</span>
+                        }
+                    </td>
+                    <td class="num">@(t != null ? Fmt.Time(t.In) : "–")@if (l.Attendance?.AdjustedInAt != null) { <span class="d-block cell-sub">bấm @Fmt.Time(l.Attendance.ClockInAt)</span> }</td>
+                    <td class="num">@(t?.Out is DateTime o ? Fmt.Time(o) : "–")@if (l.Attendance?.AdjustedOutAt != null) { <span class="d-block cell-sub">bấm @(l.Attendance.ClockOutAt is DateTime co ? Fmt.Time(co) : "không có")</span> }</td>
+                    <td class="num">@(t != null ? AttendanceRules.HoursText(v.WorkedMinutes) : "–")@if (v.NightMinutes > 0) { <span class="d-block cell-sub">đêm @AttendanceRules.HoursText(v.NightMinutes)</span> }</td>
+                    <td class="num">
+                        @(t?.Out != null ? AttendanceRules.HoursText(pay.PaidMinutes) : "–")
+                        @if (pay.PaidNightMinutes > 0) { <span class="d-block cell-sub">đêm @AttendanceRules.HoursText(pay.PaidNightMinutes)</span> }
+                        @if (pay.ExtraPending) { <span class="d-block cell-sub text-danger-fg">làm thêm chờ duyệt @pay.ExtraCandidateMinutes phút</span> }
+                        else if (l.Attendance?.ExtraApprovedMinutes != null && pay.ExtraCandidateMinutes > 0) { <span class="d-block cell-sub">làm thêm đã duyệt @pay.ExtraApprovedMinutes/@pay.ExtraCandidateMinutes phút</span> }
+                    </td>
+                    <td class="num">
+                        @{ var bc = l.BreakCheck; }
+                        @(l.Attendance != null && (t!.Out != null || bc.Count > 0) ? AttendanceRules.HoursText(bc.TotalMinutes) : "–")
+                        @if (bc.OnBreak) { <span class="d-block"><span class="status-badge tone-warning">Đang nghỉ</span></span> }
+                        @if (bc.Missing) { <span class="d-block"><span class="status-badge tone-warning" title="Lượt từ 6 giờ cần một lần nghỉ liên tục @bc.RequiredMinutes phút">Thiếu nghỉ giữa giờ</span></span> }
+                        @if (bc.TooLong) { <span class="d-block"><span class="status-badge tone-neutral">Nghỉ dài</span></span> }
+                    </td>
+                    <td>@if (l.Attendance != null)
+                        {
+                            <partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.AttendanceSources, l.Attendance.Source))" />
+                            @* Chấm trên điện thoại: khoảng cách tới rạp lúc chấm (UI A17-08, SPEC 3.25-10) *@
+                            @foreach (var m in l.MobilePunches.Where(m => m.Action is MobilePunchAction.In or MobilePunchAction.Out))
+                            {
+                                <span class="d-block cell-sub num">@(m.Action == MobilePunchAction.In ? "Vào" : "Ra") cách rạp @MobilePunchRules.Meters(m.DistanceMeters) (±@m.AccuracyMeters m)</span>
+                            }
+                        }
+                        else { <span class="text-muted">–</span> }</td>
+                    <td>
+                        <partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.Attendance, v.State))" />
+                        @if (v.LateMinutes > 0 && v.State != AttendanceState.NotIn) { <span class="d-block cell-sub">muộn @v.LateMinutes phút</span> }
+                        @if (v.EarlyMinutes > 0) { <span class="d-block cell-sub">sớm @v.EarlyMinutes phút</span> }
+                        @if (l.AdjusterName != null)
+                        {
+                            <span class="d-block cell-sub">@(l.Attendance!.Source == AttendanceSource.Manual ? "Thêm" : "Sửa") bởi @l.AdjusterName: @l.Attendance.AdjustReason</span>
+                        }
+                    </td>
+                    @if (actions)
+                    {
+                        <td class="col-actions">
+                            @if (Model.CanAdjust && l.Attendance != null && l.UserId != Model.SelfId)
+                            {
+                                <button type="button" class="btn btn-ghost btn-sm" data-adjust="@l.Attendance.Id" data-name="@l.UserName"
+                                        data-in="@t!.In.ToString("yyyy-MM-ddTHH:mm")" data-out="@(t.Out?.ToString("yyyy-MM-ddTHH:mm"))"><i class="bi bi-pencil" aria-hidden="true"></i>Sửa</button>
+                                @if (t.Out != null)
+                                {
+                                    <button type="button" class="btn btn-ghost btn-sm" data-breaks="@l.Attendance.Id" data-name="@l.UserName" data-range="@Fmt.DateTime(t.In) – @Fmt.Time(t.Out.Value)"
+                                            data-in="@t.In.ToString("yyyy-MM-ddTHH:mm")" data-out="@t.Out.Value.ToString("yyyy-MM-ddTHH:mm")"
+                                            data-list="@System.Text.Json.JsonSerializer.Serialize(l.Breaks.Select(b => new { id = b.Id, text = $"{Fmt.Time(b.StartAt)} – {(b.EndAt is DateTime be ? Fmt.Time(be) : "đang nghỉ")}", source = StatusDisplay.Of(StatusDisplay.BreakSources, b.Source).Label, reason = b.Reason, open = b.EndAt == null }))"><i class="bi bi-cup-hot" aria-hidden="true"></i>Nghỉ giữa giờ</button>
+                                }
+                                @if (pay.ExtraCandidateMinutes > 0)
+                                {
+                                    <button type="button" class="btn btn-ghost btn-sm" data-extra="@l.Attendance.Id" data-name="@l.UserName" data-max="@pay.ExtraCandidateMinutes"
+                                            data-value="@(l.Attendance.ExtraApprovedMinutes ?? pay.ExtraCandidateMinutes)"
+                                            data-range="@Fmt.DateTime(t.In) – @(t.Out is DateTime eo ? Fmt.Time(eo) : "")"><i class="bi bi-hourglass-split" aria-hidden="true"></i>Duyệt làm thêm</button>
+                                }
+                            }
+                            @if (Model.CanRequest)
+                            {
+                                if (pending)
+                                {
+                                    <span class="cell-sub">Đề nghị đang chờ duyệt</span>
+                                }
+                                else if (l.Attendance != null && (t!.Out != null || v.State == AttendanceState.ForgotOut))
+                                {
+                                    <button type="button" class="btn btn-ghost btn-sm" data-correct="@l.Attendance.Id" data-kind="attendance"
+                                            data-in="@t.In.ToString("yyyy-MM-ddTHH:mm")" data-out="@((t.Out ?? l.Shift?.EndAt)?.ToString("yyyy-MM-ddTHH:mm"))"><i class="bi bi-pencil-square" aria-hidden="true"></i>Đề nghị sửa</button>
+                                }
+                                else if (l.Attendance == null && l.Shift != null && v.State == AttendanceState.Absent)
+                                {
+                                    <button type="button" class="btn btn-ghost btn-sm" data-correct="@l.Shift.Id" data-kind="shift"
+                                            data-in="@l.Shift.StartAt.ToString("yyyy-MM-ddTHH:mm")" data-out="@l.Shift.EndAt.ToString("yyyy-MM-ddTHH:mm")"><i class="bi bi-plus-square" aria-hidden="true"></i>Báo thiếu lượt</button>
+                                }
+                            }
+                        </td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

@@ -1,0 +1,148 @@
+@model EmploymentListVm
+@* Hồ sơ lao động /admin/employment (UI A20-01, A20-03; SPEC 3.18-01..05): mỗi nhân viên một dòng kèm cảnh báo; khối lương tối thiểu vùng.
+   Quản lý toàn chuỗi thêm, xóa mức lương tối thiểu và chọn vùng của rạp; quản lý một rạp chỉ xem khối này. *@
+@{
+    Layout = "_LayoutAdmin";
+    ViewData["Title"] = "Hồ sơ lao động";
+    var d = Model.Data;
+    var header = new PageHeaderVm { Title = "Hồ sơ lao động", Description = $"{Model.Cinema.Name} · vùng lương tối thiểu {d.Region}", Crumbs = new() { new("Nhân sự"), new("Hồ sơ lao động") } };
+    var current = d.Rates.Where(r => r.EffectiveDate.Date <= d.Today).GroupBy(r => r.Region).Select(g => g.MaxBy(r => r.EffectiveDate)!.Id).ToHashSet();
+}
+<partial name="_PageHeader" model="header" />
+@if (Model.Cinemas.Count > 1)
+{
+    <form class="filter-bar" method="get" action="/admin/employment">
+        <label class="visually-hidden" for="em-cinema">Rạp</label>
+        <select id="em-cinema" name="cinemaId" class="form-select">
+            @foreach (var c in Model.Cinemas) { <option value="@c.Id" selected="@(c.Id == Model.Cinema.Id)">@c.Name</option> }
+        </select>
+        <button type="submit" class="btn btn-secondary">Xem</button>
+    </form>
+}
+<section class="card-ui card-ui-body mb-4" aria-labelledby="em-list">
+    <h2 class="card-ui-title" id="em-list">Nhân viên <span class="text-muted num">(@d.Rows.Count)</span></h2>
+    @if (d.Rows.Count == 0)
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-people", Title = "Rạp chưa có nhân viên", Text = "Thêm nhân viên ở trang Nhân viên rồi lập hồ sơ lao động." })" />
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table">
+                <caption class="visually-hidden">Hồ sơ lao động của nhân viên</caption>
+                <thead>
+                    <tr><th scope="col">Nhân viên</th><th scope="col">Hợp đồng</th><th scope="col">Thời gian làm</th><th scope="col" class="num">Đơn giá</th>
+                        <th scope="col">Nghỉ hằng tuần</th><th scope="col">Hạn hợp đồng</th><th scope="col">Cảnh báo</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in d.Rows)
+                    {
+                        var c = r.Current;
+                        <tr>
+                            <th scope="row" class="cell-wide"><a class="cell-main" href="/admin/employment/@r.User.Id">@r.User.FullName</a><span class="d-block cell-sub">@StatusDisplay.RoleLabel(r.User.Role)@(r.User.CinemaId == null ? " · toàn chuỗi" : null)</span></th>
+                            @if (c == null)
+                            {
+                                <td colspan="5" class="text-muted">Chưa có hồ sơ</td>
+                            }
+                            else
+                            {
+                                <td>@StatusDisplay.Of(StatusDisplay.ContractTypes, c.ContractType).Label</td>
+                                <td>@(c.PartTimeWork ? "Không trọn thời gian" : "Toàn thời gian") <span class="d-block cell-sub num">@Fmt.Decimal(c.NormalDailyHours) giờ/ngày</span></td>
+                                <td class="num text-nowrap">@EmploymentService.WageText(c)</td>
+                                <td>@EmploymentRules.RestDayLabel(c.WeeklyRestDay)</td>
+                                <td class="num">@(c.EndDate == null ? "Không thời hạn" : Fmt.Date(c.EndDate))</td>
+                            }
+                            <td>
+                                @if (r.Alerts.Count == 0) { <span class="status-badge tone-success">Ổn</span> }
+                                @foreach (var a in r.Alerts) { <span class="status-badge tone-warning badge-wrap d-inline-flex mb-1">@a</span> }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<section class="card-ui card-ui-body" aria-labelledby="em-min">
+    <h2 class="card-ui-title" id="em-min">Lương tối thiểu vùng</h2>
+    <p class="text-muted">Rạp @Model.Cinema.Name thuộc vùng <strong>@d.Region</strong>. Đơn giá trong hồ sơ không thấp hơn mức của vùng tại ngày hiệu lực (BLLĐ Điều 90): lương giờ so với mức giờ, lương tháng so với mức tháng. Quản lý toàn chuỗi so với vùng I.</p>
+    @if (Model.IsChain)
+    {
+        <form asp-antiforgery="true" class="filter-bar" method="post" action="/admin/employment/region" data-api-form>
+            <input type="hidden" name="cinemaId" value="@Model.Cinema.Id" />
+            <label class="form-label mb-0" for="em-region">Vùng của rạp</label>
+            <select id="em-region" name="region" class="form-select">
+                @foreach (var g in WageRegion.All) { <option value="@g" selected="@(g == d.Region)">Vùng @g</option> }
+            </select>
+            <button type="submit" class="btn btn-secondary">Lưu vùng</button>
+        </form>
+    }
+    <div class="table-wrap">
+        <table class="data-table">
+            <caption class="visually-hidden">Các mức lương tối thiểu vùng</caption>
+            <thead><tr><th scope="col">Vùng</th><th scope="col">Hiệu lực từ</th><th scope="col" class="num">Mức tháng</th><th scope="col" class="num">Mức giờ</th><th scope="col">Căn cứ</th>
+                @if (Model.IsChain) { <th scope="col"><span class="visually-hidden">Thao tác</span></th> }</tr></thead>
+            <tbody>
+                @foreach (var m in d.Rates)
+                {
+                    <tr class="@(m.Region == d.Region ? "is-highlight" : null)">
+                        <th scope="row" class="text-nowrap">Vùng @m.Region</th>
+                        <td class="num">@Fmt.Date(m.EffectiveDate)
+                            @if (current.Contains(m.Id)) { <span class="status-badge tone-success ms-1">Đang áp dụng</span> }
+                            else if (m.EffectiveDate.Date > d.Today) { <span class="status-badge tone-info ms-1">Sắp áp dụng</span> }</td>
+                        <td class="num text-nowrap">@Fmt.Money(m.MonthlyAmount)</td>
+                        <td class="num text-nowrap">@Fmt.Money(m.HourlyAmount)</td>
+                        <td>@(m.Note ?? "–")</td>
+                        @if (Model.IsChain)
+                        {
+                            <td class="text-end">
+                                @if (m.EffectiveDate.Date > d.Today)
+                                {
+                                    <button type="button" class="btn btn-ghost btn-sm" data-confirm-post="/admin/employment/minimum-wages/@m.Id/delete" data-confirm-title="Xóa mức lương tối thiểu?"
+                                            data-confirm-text="Mức vùng @m.Region từ @Fmt.Date(m.EffectiveDate) chưa có hiệu lực nên xóa được." data-confirm-ok="Xóa mức"><i class="bi bi-trash3" aria-hidden="true"></i>Xóa</button>
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (Model.IsChain)
+    {
+        <h3 class="h6 mt-4">Thêm mức mới</h3>
+        <form asp-antiforgery="true" method="post" action="/admin/employment/minimum-wages" data-api-form autocomplete="off" novalidate>
+            <div class="form-grid cols-4">
+                <div>
+                    <label class="form-label" for="mw-region">Vùng <span class="req" aria-hidden="true">*</span></label>
+                    <select id="mw-region" name="region" class="form-select">@foreach (var g in WageRegion.All) { <option value="@g">Vùng @g</option> }</select>
+                </div>
+                <div>
+                    <label class="form-label" for="mw-from">Hiệu lực từ <span class="req" aria-hidden="true">*</span></label>
+                    <div class="date-field"><input id="mw-from" type="date" name="effectiveFrom" class="form-control" min="@d.Today.ToString("yyyy-MM-dd")" /><span class="date-display" aria-hidden="true"></span></div>
+                </div>
+                <div>
+                    <label class="form-label" for="mw-month">Mức tháng <span class="req" aria-hidden="true">*</span></label>
+                    <div class="input-money"><input id="mw-month" class="form-control" inputmode="numeric" autocomplete="off" data-money="mw-month-raw" /></div>
+                    <input type="hidden" id="mw-month-raw" name="monthlyAmount" />
+                </div>
+                <div>
+                    <label class="form-label" for="mw-hour">Mức giờ <span class="req" aria-hidden="true">*</span></label>
+                    <div class="input-money"><input id="mw-hour" class="form-control" inputmode="numeric" autocomplete="off" data-money="mw-hour-raw" /></div>
+                    <input type="hidden" id="mw-hour-raw" name="hourlyAmount" />
+                </div>
+                <div class="span-3">
+                    <label class="form-label" for="mw-note">Căn cứ</label>
+                    <input id="mw-note" name="note" class="form-control" maxlength="200" placeholder="Ví dụ: Nghị định số …/2027/NĐ-CP" />
+                </div>
+                <div class="d-flex align-items-end">
+                    <button type="submit" class="btn btn-primary w-100"><i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm mức</button>
+                </div>
+            </div>
+        </form>
+    }
+</section>
+@section Scripts {
+    <script src="~/js/pages/staff.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,21 @@
+@model long[]
+@* Bảng đếm tiền theo mệnh giá, shift.js tự cộng (UI P7, A7-07; SPEC 3.6-29). *@
+<div class="table-wrap">
+    <table class="data-table denom-table">
+        <thead><tr><th scope="col">Mệnh giá</th><th scope="col" class="text-end">Số tờ</th><th scope="col" class="text-end">Thành tiền</th></tr></thead>
+        <tbody>
+            @foreach (var d in Model)
+            {
+                <tr>
+                    <th scope="row" class="money">@Fmt.Money(d)</th>
+                    <td class="text-end">
+                        <label class="visually-hidden" for="d-@d">Số tờ @Fmt.Money(d)</label>
+                        <input id="d-@d" name="counts[@d]" type="number" min="0" step="1" inputmode="numeric" class="form-control denom-input" data-denom="@d" value="0" />
+                    </td>
+                    <td class="text-end money" data-denom-sum="@d">0 ₫</td>
+                </tr>
+            }
+        </tbody>
+        <tfoot><tr><th scope="row" colspan="2">Tổng tiền đếm được</th><td class="text-end money denom-total" data-count-total>0 ₫</td></tr></tfoot>
+    </table>
+</div>

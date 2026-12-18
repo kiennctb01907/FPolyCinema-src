@@ -1,0 +1,48 @@
+@model CashMovementsVm
+@* Bảng phiếu thu chi của một ca (UI P8, biên bản ca P7); phiếu đã hủy gạch ngang và không tính vào tiền. *@
+<div class="table-wrap">
+    <table class="data-table">
+        <caption class="visually-hidden">Phiếu thu chi trong ca</caption>
+        <thead>
+            <tr>
+                <th scope="col">Phiếu</th><th scope="col">Loại</th><th scope="col">Nội dung</th><th scope="col" class="num">Số tiền</th>
+                @if (Model.CanVoid)
+                {
+                    <th scope="col" class="col-actions">Thao tác</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var r in Model.Rows)
+            {
+                var m = r.Movement;
+                <tr class="@(m.VoidedAt != null ? "is-cancelled" : null)">
+                    <td class="text-nowrap"><span class="cell-main">#@m.Id</span><span class="d-block cell-sub num">@Fmt.DateTime(m.CreatedAt)</span></td>
+                    <td><partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.CashMovement, m.Type))" /></td>
+                    <td>
+                        @m.Reason
+                        <span class="d-block cell-sub">@(m.SealCode != null ? $"Niêm phong {m.SealCode} · " : null)@r.CreatorName lập, @r.ConfirmerName xác nhận</span>
+                        @if (m.VoidedAt is DateTime voided)
+                        {
+                            <span class="d-block cell-sub">Đã hủy lúc @Fmt.DateTime(voided): @m.VoidReason (@r.VoiderName yêu cầu, @r.VoidConfirmerName xác nhận)</span>
+                        }
+                    </td>
+                    <td class="num money"><span class="cell-main">@Fmt.Money(m.Amount)</span></td>
+                    @if (Model.CanVoid)
+                    {
+                        <td class="col-actions">
+                            @if (m.VoidedAt == null)
+                            {
+                                <button type="button" class="btn btn-ghost btn-sm" data-void-movement="@m.Id" data-label="#@m.Id · @Fmt.Money(m.Amount)"><i class="bi bi-x-circle" aria-hidden="true"></i>Hủy phiếu</button>
+                            }
+                            else
+                            {
+                                <span class="status-badge tone-neutral">Đã hủy</span>
+                            }
+                        </td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

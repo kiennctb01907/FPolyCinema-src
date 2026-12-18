@@ -1,0 +1,113 @@
+@model VoucherFormVm
+@using FPolyCinema.Web.Domain.Constants
+@using FPolyCinema.Web.Domain.Rules
+@* A11-02. Form voucher khuyến mãi (SPEC 3.15-01..03): voucher đã có lượt dùng chỉ đổi được ngày hết hạn và số lượt; khung thể lệ chung. *@
+@{
+    Layout = "_LayoutAdmin";
+    var isNew = Model.Id == null;
+    var title = isNew ? "Tạo voucher" : $"Sửa voucher {Model.Code}";
+    ViewData["Title"] = title;
+    ViewData["Crumbs"] = new List<Crumb> { new("Bán hàng"), new("Voucher", "/admin/vouchers"), new(isNew ? "Tạo voucher" : Model.Code ?? "") };
+    var locked = Model.TermsLocked;
+    var lockNote = $"Voucher đã có {Model.UsedCount} lượt dùng nên không đổi được điều kiện ưu đãi.";
+}
+<div class="form-card">
+    <partial name="_PageHeader" model="@(new PageHeaderVm { Title = title, Description = "Các ô có dấu * là bắt buộc.", Crumbs = new() { new("Voucher", "/admin/vouchers"), new(isNew ? "Tạo voucher" : Model.Code ?? "") } })" />
+    <form asp-antiforgery="true" method="post" action="@(isNew ? "/admin/vouchers/create" : $"/admin/vouchers/{Model.Id}/edit")" class="card-ui" novalidate data-dirty-guard data-voucher-form>
+        <partial name="~/Views/Login/_FormErrors.cshtml" />
+        @if (locked)
+        {
+            <div class="alert-ui tone-info" role="note"><i class="bi bi-lock" aria-hidden="true"></i>@lockNote Bạn vẫn đổi được ngày hết hạn và số lượt tối đa, hoặc tắt voucher ở danh sách.</div>
+        }
+        <section class="card-section" aria-labelledby="sec-offer">
+            <h2 class="card-section-title" id="sec-offer">Ưu đãi</h2>
+            <p class="card-section-desc">Khách nhập mã ở bước thanh toán online hoặc đưa thu ngân nhập tại quầy.</p>
+            <div class="form-grid cols-2">
+                <div>
+                    <label asp-for="Code" class="form-label">Mã voucher <span class="req" aria-hidden="true">*</span></label>
+                    @if (isNew)
+                    {
+                        <div class="input-group">
+                            <input asp-for="Code" class="form-control promo-code" autocomplete="off" maxlength="30" placeholder="KM2026" aria-describedby="code-help" data-uppercase />
+                            <button type="button" class="btn btn-secondary" data-random-code><i class="bi bi-shuffle" aria-hidden="true"></i>Tạo mã ngẫu nhiên</button>
+                        </div>
+                        <div class="form-text" id="code-help">4–30 ký tự: chữ in hoa không dấu, số hoặc dấu gạch ngang. Không đổi được sau khi tạo.</div>
+                    }
+                    else
+                    {
+                        <input id="Code" class="form-control promo-code" value="@Model.Code" disabled aria-describedby="code-help" />
+                        <div class="form-text" id="code-help">Mã không đổi được sau khi tạo.</div>
+                    }
+                    <span asp-validation-for="Code"></span>
+                </div>
+                <div>
+                    <label asp-for="Type" class="form-label">Loại ưu đãi <span class="req" aria-hidden="true">*</span></label>
+                    @if (locked)
+                    {
+                        <input type="hidden" asp-for="Type" id="Type-value" />
+                        <select id="Type" class="form-select" disabled aria-describedby="lock-help"><option>@(Model.Type == VoucherType.Percent ? "Giảm theo phần trăm" : "Giảm theo số tiền")</option></select>
+                    }
+                    else
+                    {
+                        <select asp-for="Type" class="form-select">
+                            <option value="@VoucherType.Amount" selected="@(Model.Type == VoucherType.Amount)">Giảm theo số tiền</option>
+                            <option value="@VoucherType.Percent" selected="@(Model.Type == VoucherType.Percent)">Giảm theo phần trăm</option>
+                        </select>
+                    }
+                    <span asp-validation-for="Type"></span>
+                </div>
+                <div>
+                    <label asp-for="Value" class="form-label">Giá trị <span class="req" aria-hidden="true">*</span></label>
+                    <input asp-for="Value" type="number" min="1" step="1" class="form-control num" readonly="@locked" aria-describedby="value-help" />
+                    <div class="form-text" id="value-help">Số tiền tính theo đồng (ít nhất 1.000 ₫), hoặc số phần trăm từ 1 đến 100.</div>
+                    <span asp-validation-for="Value"></span>
+                </div>
+                <div>
+                    <label asp-for="MinBillAmount" class="form-label">Đơn tối thiểu (₫)</label>
+                    <input asp-for="MinBillAmount" type="number" min="0" step="1000" class="form-control num" readonly="@locked" aria-describedby="min-help" />
+                    <div class="form-text" id="min-help">Tổng vé và bắp nước trước giảm giá phải đạt mức này. Để 0 nếu không yêu cầu.</div>
+                    <span asp-validation-for="MinBillAmount"></span>
+                </div>
+            </div>
+        </section>
+        <section class="card-section" aria-labelledby="sec-time">
+            <h2 class="card-section-title" id="sec-time">Thời hạn và số lượt</h2>
+            <div class="form-grid cols-2">
+                <div>
+                    <label for="ValidFrom" class="form-label">Bắt đầu từ <span class="req" aria-hidden="true">*</span></label>
+                    <div class="date-field"><input id="ValidFrom" name="ValidFrom" type="datetime-local" class="form-control" value="@(Model.ValidFrom?.ToString("yyyy-MM-ddTHH:mm"))" readonly="@locked" /><span class="date-display" aria-hidden="true"></span></div>
+                    <span asp-validation-for="ValidFrom"></span>
+                </div>
+                <div>
+                    <label for="ValidUntil" class="form-label">Hết hạn lúc <span class="req" aria-hidden="true">*</span></label>
+                    <div class="date-field"><input id="ValidUntil" name="ValidUntil" type="datetime-local" class="form-control" value="@(Model.ValidUntil?.ToString("yyyy-MM-ddTHH:mm"))" /><span class="date-display" aria-hidden="true"></span></div>
+                    <span asp-validation-for="ValidUntil"></span>
+                </div>
+                <div>
+                    <label asp-for="UsageLimit" class="form-label">Số lượt dùng tối đa <span class="req" aria-hidden="true">*</span></label>
+                    <input asp-for="UsageLimit" type="number" min="1" step="1" class="form-control num" aria-describedby="limit-help" />
+                    <div class="form-text" id="limit-help">@(isNew ? "Tổng số hóa đơn được dùng mã này, tính cho mọi khách." : $"Đã dùng {Model.UsedCount} lượt; số lượt tối đa không nhỏ hơn số đã dùng.")</div>
+                    <span asp-validation-for="UsageLimit"></span>
+                </div>
+            </div>
+            @if (locked)
+            {
+                <p class="form-text mb-0" id="lock-help">@lockNote</p>
+            }
+        </section>
+        <section class="card-section" aria-labelledby="sec-terms">
+            <h2 class="card-section-title" id="sec-terms">Thể lệ chung</h2>
+            <ul class="mb-0">
+                @foreach (var t in VoucherAdminRules.CommonTerms) { <li>@t</li> }
+            </ul>
+        </section>
+        <div class="form-actions-sticky">
+            <a class="btn btn-ghost" href="@(isNew ? "/admin/vouchers" : $"/admin/vouchers/{Model.Id}")">Hủy</a>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check2" aria-hidden="true"></i>@(isNew ? "Tạo voucher" : "Lưu thay đổi")</button>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <script src="~/js/pages/vouchers.js" asp-append-version="true"></script>
+}

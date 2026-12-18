@@ -1,0 +1,81 @@
+@model CashVm
+@* Thu chi tiền mặt trong ca /pos/cash (UI P8, SPEC 3.16-01..05): rút tiền về két, bổ sung tiền lẻ, chi tiền; quản lý khác nhập PIN xác nhận;
+   phiếu nhập sai thì hủy khi ca còn mở. Không hiện số tiền hệ thống tính để giữ đóng ca mù. *@
+@{
+    Layout = "_LayoutPos";
+    ViewData["Title"] = "Thu chi tiền mặt";
+    var noApprover = Model.Supervisors.Count == 0;
+}
+<div class="pos-scroll">
+    <partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Thu chi tiền mặt", Description = $"{Model.Shift.TerminalCode} · ca mở lúc {Fmt.DateTime(Model.Shift.OpenedAt)}", Crumbs = new() { new Crumb("Bán hàng", "/pos/index"), new Crumb("Thu chi tiền mặt") } })" />
+    <div class="row g-4">
+        <div class="col-12 col-xl-5">
+            <form asp-antiforgery="true" class="card-ui card-ui-body" method="post" action="/pos/cash" data-pin-form data-pin-title="Quản lý nhập PIN để xác nhận phiếu" autocomplete="off" novalidate>
+                <h2 class="card-ui-title">Lập phiếu</h2>
+                <div class="mb-3">
+                    <label class="form-label" for="cash-type">Loại phiếu <span class="req" aria-hidden="true">*</span></label>
+                    <select id="cash-type" name="type" class="form-select" data-cash-type aria-describedby="cash-type-help">
+                        <option value="@CashMovementType.SafeDrop">@StatusDisplay.Of(StatusDisplay.CashMovement, CashMovementType.SafeDrop).Label</option>
+                        <option value="@CashMovementType.PaidIn">@StatusDisplay.Of(StatusDisplay.CashMovement, CashMovementType.PaidIn).Label</option>
+                        <option value="@CashMovementType.PaidOut">@StatusDisplay.Of(StatusDisplay.CashMovement, CashMovementType.PaidOut).Label</option>
+                    </select>
+                    <p class="form-text" id="cash-type-help">Rút về két và bổ sung tiền lẻ là chuyển tiền với két trung tâm. Chi tiền là mua hàng hoặc trả tiền từ ngăn kéo.</p>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="cash-amount">Số tiền <span class="req" aria-hidden="true">*</span></label>
+                    <div class="input-money"><input id="cash-amount" name="amount" class="form-control form-control-lg" inputmode="numeric" data-amount /></div>
+                </div>
+                <div class="mb-3" data-cash-seal>
+                    <label class="form-label" for="cash-seal">Mã niêm phong túi tiền <span class="req" aria-hidden="true">*</span></label>
+                    <input id="cash-seal" name="sealCode" class="form-control" maxlength="30" placeholder="Ví dụ: NP-0012" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="cash-reason">Lý do <span class="req" aria-hidden="true">*</span></label>
+                    <textarea id="cash-reason" name="reason" class="form-control" rows="2" maxlength="300" placeholder="Ví dụ: rút bớt tiền giờ cao điểm"></textarea>
+                </div>
+                <div class="mb-3"><partial name="_ApproverSelect" model="@(new ApproverSelectVm("cash-approver", "Quản lý xác nhận", Model.Supervisors))" /></div>
+                <div class="d-flex flex-wrap gap-2 justify-content-end">
+                    <a class="btn btn-ghost" href="/pos/index"><i class="bi bi-arrow-left" aria-hidden="true"></i>Về màn hình bán</a>
+                    <button type="submit" class="btn btn-primary" disabled="@noApprover"><i class="bi bi-shield-lock" aria-hidden="true"></i>Quản lý nhập PIN</button>
+                </div>
+            </form>
+        </div>
+        <div class="col-12 col-xl-7">
+            <section class="card-ui card-ui-body" aria-labelledby="cash-list">
+                <h2 class="card-ui-title" id="cash-list">Phiếu trong ca này</h2>
+                @if (Model.Rows.Count == 0)
+                {
+                    <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-cash-coin", Title = "Chưa có phiếu nào", Text = "Phiếu rút tiền, bổ sung tiền lẻ và chi tiền của ca sẽ hiện ở đây." })" />
+                }
+                else
+                {
+                    <partial name="_CashMovements" model="@(new CashMovementsVm(Model.Rows, true))" />
+                    <p class="small text-muted mt-3 mb-0">Phiếu không sửa được. Nếu nhập sai, bạn hủy phiếu trước khi đóng ca rồi lập phiếu mới.</p>
+                }
+            </section>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="void-movement" tabindex="-1" aria-labelledby="void-movement-title" aria-modal="true" role="dialog" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-antiforgery="true" class="modal-content" method="post" data-pin-form data-pin-title="Quản lý nhập PIN để hủy phiếu" autocomplete="off" novalidate>
+            <div class="modal-header"><h2 class="modal-title" id="void-movement-title">Hủy phiếu <span data-void-label></span></h2></div>
+            <div class="modal-body">
+                <p>Phiếu đã hủy vẫn hiện trong danh sách nhưng không tính vào tiền của ca.</p>
+                <div class="mb-3">
+                    <label class="form-label" for="void-movement-reason">Lý do hủy <span class="req" aria-hidden="true">*</span></label>
+                    <textarea id="void-movement-reason" name="reason" class="form-control" rows="2" maxlength="300" placeholder="Ví dụ: nhập nhầm số tiền"></textarea>
+                </div>
+                <partial name="_ApproverSelect" model="@(new ApproverSelectVm("void-movement-approver", "Quản lý xác nhận", Model.Supervisors))" />
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Không hủy</button>
+                <button type="submit" class="btn btn-danger" disabled="@noApprover"><i class="bi bi-shield-lock" aria-hidden="true"></i>Quản lý nhập PIN</button>
+            </div>
+        </form>
+    </div>
+</div>
+@section Scripts {
+    <script src="~/js/pages/cash.js" asp-append-version="true"></script>
+}

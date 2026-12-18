@@ -1,0 +1,74 @@
+@model VoucherDetailsVm
+@using FPolyCinema.Web.Domain.Rules
+@* A11-03. Chi tiết voucher: thông tin, chủ sở hữu, các hóa đơn đã dùng voucher. *@
+@{
+    Layout = "_LayoutAdmin";
+    var v = Model.Voucher;
+    var st = VoucherText.StatusLabel(VoucherAdminRules.Status(v, Model.Now));
+    ViewData["Title"] = "Voucher " + v.Code;
+    ViewData["Crumbs"] = new List<Crumb> { new("Bán hàng"), new("Voucher", "/admin/vouchers"), new(v.Code) };
+    var header = new PageHeaderVm { Title = "Voucher " + v.Code, Description = VoucherText.Title(v) + " · " + VoucherText.SourceLabel(v.Source), Crumbs = new() { new("Voucher", "/admin/vouchers"), new(v.Code) } };
+    header.Actions = @<text>
+        @if (VoucherAdminRules.Deletable(v))
+        {
+            <button type="button" class="btn btn-secondary" data-name="@v.Code" data-check-url="/admin/vouchers/@v.Id/delete-check" data-delete-url="/admin/vouchers/@v.Id/delete"
+                    data-deactivate-url="/admin/vouchers/@v.Id/set-active" data-deactivate-text="Tắt voucher" data-deactivate-done="Đã tắt voucher" data-after-delete="/admin/vouchers"><i class="bi bi-trash" aria-hidden="true"></i>Xóa</button>
+        }
+        @if (VoucherAdminRules.Editable(v))
+        {
+            <a class="btn btn-primary" href="/admin/vouchers/@v.Id/edit"><i class="bi bi-pencil" aria-hidden="true"></i>Sửa</a>
+        }
+    </text>;
+}
+<partial name="_PageHeader" model="header" />
+<div class="row g-4">
+    <div class="col-12 col-lg-5">
+        <section class="card-ui card-ui-body" aria-labelledby="info">
+            <h2 class="card-ui-title" id="info">Thông tin</h2>
+            <dl class="detail-list">
+                <dt>Mã</dt><dd class="promo-code">@v.Code</dd>
+                <dt>Ưu đãi</dt><dd>@VoucherText.Title(v)</dd>
+                <dt>Đơn tối thiểu</dt><dd class="money">@(v.MinBillAmount > 0 ? Fmt.Money(v.MinBillAmount) : "Không yêu cầu")</dd>
+                <dt>Hiệu lực</dt><dd class="num">@Fmt.DateTime(v.ValidFrom) – @Fmt.DateTime(v.ValidUntil)</dd>
+                <dt>Lượt dùng</dt><dd class="num">@Fmt.Number(v.UsedCount)/@Fmt.Number(v.UsageLimit)</dd>
+                <dt>Nguồn</dt><dd>@VoucherText.SourceLabel(v.Source)</dd>
+                <dt>Chủ sở hữu</dt><dd>@(Model.OwnerName ?? "Công khai, ai có mã đều dùng được")</dd>
+                <dt>Tình trạng</dt><dd><span class="status-badge badge-wrap tone-@st.Tone">@st.Label</span></dd>
+            </dl>
+            <label class="form-check form-switch active-switch">
+                <input class="form-check-input" type="checkbox" role="switch" checked="@v.Active" data-active-url="/admin/vouchers/@v.Id/set-active"
+                       data-on-done="Đã bật voucher @v.Code" data-off-done="Đã tắt voucher @v.Code" aria-label="Bật voucher @v.Code" />
+                <span data-active-label>@StatusDisplay.Of(StatusDisplay.Active, v.Active).Label</span>
+            </label>
+        </section>
+    </div>
+    <div class="col-12 col-lg-7">
+        <section class="card-ui card-ui-body" aria-labelledby="bills">
+            <h2 class="card-ui-title" id="bills">Hóa đơn đã gắn voucher</h2>
+            @if (Model.Bills.Count == 0)
+            {
+                <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-receipt", Title = "Chưa có hóa đơn nào", Text = "Khi khách áp mã này, hóa đơn sẽ hiện ở đây." })" />
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <caption class="visually-hidden">Hóa đơn đã gắn voucher @v.Code</caption>
+                        <thead><tr><th scope="col">Hóa đơn</th><th scope="col">Khách</th><th scope="col">Trạng thái</th><th scope="col" class="num">Tổng tiền</th></tr></thead>
+                        <tbody>
+                            @foreach (var b in Model.Bills)
+                            {
+                                <tr>
+                                    <td class="cell-title"><a class="cell-main" href="/admin/bills/@b.BillId">@b.Code</a><div class="cell-sub">@Fmt.DateTime(b.CreatedAt) · @StatusDisplay.Of(StatusDisplay.Channel, b.Channel).Label</div></td>
+                                    <td data-label="Khách">@(b.CustomerName ?? "Khách lẻ")</td>
+                                    <td data-label="Trạng thái"><partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.Bill, b.Status))" /></td>
+                                    <td class="num money" data-label="Tổng tiền">@Fmt.Money(b.Total)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </div>
+</div>

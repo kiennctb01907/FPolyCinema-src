@@ -1,0 +1,74 @@
+@model ReviewListVm
+@* Bảng đánh giá (UI A24-01, A24-02): phim, khách (tên rút gọn), số sao, nhận xét tối đa 2 dòng kèm nút "Xem đủ", ngày, trạng thái (badge);
+   dòng đã ẩn ghi thêm người ẩn, lúc ẩn và lý do; thao tác "Ẩn" (hộp nhập lý do) hoặc "Hiện lại" (hộp xác nhận). *@
+@if (Model.Result.Total == 0)
+{
+    if (Model.HasFilter)
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-search", Title = "Không có đánh giá nào phù hợp", Text = "Thử từ khóa khác hoặc bỏ bớt bộ lọc.", ActionLabel = "Xóa bộ lọc", ActionUrl = "/admin/reviews", ActionIcon = "bi-funnel" })" />
+    }
+    else
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-chat-square-text", Title = "Chưa có đánh giá nào", Text = "Khách đã xem phim tại rạp chấm điểm ở trang phim; đánh giá sẽ hiện ở đây." })" />
+    }
+}
+else
+{
+    <div class="table-wrap">
+        <table class="data-table">
+            <caption class="visually-hidden">Danh sách đánh giá phim</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Phim</th>
+                    <th scope="col" class="col-opt">Khách</th>
+                    <th scope="col">Số sao</th>
+                    <th scope="col">Nhận xét</th>
+                    <th scope="col" class="col-opt">Ngày</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col" class="col-actions">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Model.Result.Items)
+                {
+                    var r = row.Review;
+                    var who = ReviewRules.ShortName(row.CustomerName);
+                    <tr>
+                        <td class="cell-title"><span class="cell-main">@row.MovieTitle</span></td>
+                        <td class="col-opt" data-label="Khách">@who</td>
+                        <td data-label="Số sao"><partial name="_Stars" model="@((decimal)r.Rating)" /></td>
+                        <td data-label="Nhận xét" class="review-cell">
+                            @if (string.IsNullOrEmpty(r.Content))
+                            {
+                                <span class="text-muted">Không có nhận xét</span>
+                            }
+                            else
+                            {
+                                <p class="review-cell-text text-clamp-2 mb-0" data-review-text>@r.Content</p>
+                                @* Nút chỉ hiện khi nhận xét thật sự bị cắt (reviews-admin.js đo theo độ rộng cột) *@
+                                <button type="button" class="btn btn-link btn-sm p-0" data-review-expand aria-expanded="false" hidden>Xem đủ</button>
+                            }
+                            @if (r.IsHidden)
+                            {
+                                <div class="cell-sub mt-1">Ẩn bởi @(row.HiddenByName ?? "quản lý") lúc @Fmt.DateTime(r.HiddenAt!.Value). Lý do: @r.HiddenReason</div>
+                            }
+                        </td>
+                        <td class="col-opt num" data-label="Ngày">@Fmt.Date(r.CreatedAt)@if (r.UpdatedAt != null) { <div class="cell-sub">đã sửa @Fmt.Date(r.UpdatedAt.Value)</div> }</td>
+                        <td data-label="Trạng thái"><span class="status-badge tone-@(r.IsHidden ? "neutral" : "success")">@(r.IsHidden ? "Đã ẩn" : "Đang hiện")</span></td>
+                        <td class="col-actions">
+                            @if (r.IsHidden)
+                            {
+                                <button type="button" class="btn btn-secondary btn-sm" data-review-unhide="/admin/reviews/@r.Id/unhide" data-name="@r.Rating sao của @who cho phim @row.MovieTitle"><i class="bi bi-eye" aria-hidden="true"></i>Hiện lại</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-ghost btn-sm" data-review-hide="/admin/reviews/@r.Id/hide" data-name="@r.Rating sao của @who cho phim @row.MovieTitle"><i class="bi bi-eye-slash" aria-hidden="true"></i>Ẩn</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Pagination" model="@(new PaginationVm { Page = Model.Result.Page, PageCount = Model.Result.PageCount, Label = Model.Result.Label, UrlFor = p => QueryUrl.With(Context.Request, "page", p == 1 ? null : p.ToString()) })" />
+}

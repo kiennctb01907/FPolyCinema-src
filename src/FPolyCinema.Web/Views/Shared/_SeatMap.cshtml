@@ -1,0 +1,141 @@
+@model SeatMapVm
+@* Sơ đồ ghế (UI mục 8), luôn theme cinema: màn hình cong SVG có quầng sáng ở trên, nhãn hàng ở hai đầu mỗi hàng, lối đi chừa khoảng bằng một ghế,
+   trạng thái thể hiện bằng cả màu lẫn ký hiệu. Mỗi ghế là một <button> có aria-label đầy đủ (UI U10-04); ghế đôi là hai nút dính nhau.
+   Sơ đồ có suất (Interactive) được wwwroot/js/seatmap.js gắn: chọn ghế (cả cặp ghế đôi), phím mũi tên và Enter/Space, tooltip điểm và giá,
+   cập nhật thời gian thực (SEAT_MAP_UPDATED), rung và nháy viền khi vi phạm luật. *@
+@{
+    var byPos = Model.Seats.ToDictionary(s => (s.Row, s.Col));
+    var partner = Model.Seats.Where(s => s.PairGroupId != null && s.SeatType == SeatType.Sweetbox).GroupBy(s => s.PairGroupId)
+        .SelectMany(g => g.Select(s => (s.SeatId, Other: g.FirstOrDefault(o => o.SeatId != s.SeatId)?.SeatId ?? 0)))
+        .Where(x => x.SeatId != 0).ToDictionary(x => x.SeatId, x => x.Other);
+    string Row(int r) => SeatLabeler.RowLetter(r).ToString();
+    string StatusKey(SeatCell s) => s.Status switch
+    {
+        SeatMapVm.Selected => "selected",
+        SeatDisplayStatus.Held => "held",
+        SeatDisplayStatus.Booked => "booked",
+        SeatDisplayStatus.HouseHold => "house",
+        SeatDisplayStatus.Maintenance => "maint",
+        _ => "free",
+    };
+    string StatusText(SeatCell s) => s.Status switch
+    {
+        SeatMapVm.Selected => "đang chọn",
+        SeatDisplayStatus.Held => "người khác đang giữ",
+        SeatDisplayStatus.Booked => "đã bán",
+        SeatDisplayStatus.HouseHold => "ghế nội bộ",
+        SeatDisplayStatus.Maintenance => "đang bảo trì",
+        _ => "còn trống",
+    };
+    string Aria(SeatCell s, string typeLabel)
+    {
+        // Loại ghế bỏ chữ "Ghế" đứng đầu cho gọn: "Ghế G7, VIP, còn trống, 96 điểm, 95.000 ₫"
+        var shortType = typeLabel.StartsWith("Ghế ") ? typeLabel[4..] : typeLabel;
+        var parts = new List<string> { "Ghế " + s.Label, shortType, StatusText(s) };
+        if (s.Score > 0) parts.Add(s.Score + " điểm");
+        if (s.Price > 0) parts.Add(Fmt.Money(s.Price));
+        return string.Join(", ", parts);
+    }
+    string Tip(SeatCell s, string typeLabel)
+    {
+        var parts = new List<string> { (s.SeatType == SeatType.Standard ? "Ghế thường " : typeLabel + " ") + s.Label };
+        if (s.Score > 0) parts.Add($"Điểm góc nhìn và âm thanh {s.Score}/100" + (string.IsNullOrEmpty(s.ScoreNote) ? "" : $" ({s.ScoreNote})"));
+        if (s.Price > 0) parts.Add(Fmt.Money(s.Price));
+        if (s.Status != SeatDisplayStatus.Available && s.Status != SeatMapVm.Selected) parts.Add(StatusText(s));
+        return string.Join(" · ", parts);
+    }
+    string Content(SeatCell s) => s.Status switch
+    {
+        SeatMapVm.Selected => "✓",
+        SeatDisplayStatus.Booked => "✕",
+        _ => s.Label[1..],
+    };
+    bool locked(SeatCell s) => s.Status is SeatDisplayStatus.Held or SeatDisplayStatus.Booked or SeatDisplayStatus.Maintenance or SeatDisplayStatus.HouseHold;
+}
+<div class="seatmap" data-theme="cinema" data-bs-theme="dark" @(Model.Interactive ? "data-seatmap" : null)
+     data-showtime-id="@(Model.Interactive ? Model.ShowtimeId : null)" data-bill-id="@Model.HoldBillId">
+    <svg class="screen" viewBox="0 0 560 40" aria-hidden="true" focusable="false">
+        <path class="screen-halo" d="M20 30 Q280 -6 540 30 L540 40 Q280 6 20 40 Z" />
+        <path class="screen-line" d="M20 30 Q280 -6 540 30" />
+    </svg>
+    <p class="screen-label">Màn hình</p>
+    <div class="seat-grid" style="--cols: @Model.Cols" role="grid" aria-label="Sơ đồ ghế">
+        @if (Model.CenterZone is { } z)
+        {
+            @* Cột 1 là nhãn hàng nên ghế cột c nằm ở cột lưới c + 1; khung đặt tuyệt đối theo vùng lưới, sau lớp ghế, không bắt chuột (UI U8-14) *@
+            <span class="center-zone" aria-hidden="true" style="--zr1: @z.RowFrom; --zr2: @(z.RowTo + 1); --zc1: @(z.ColFrom + 1); --zc2: @(z.ColTo + 2);"></span>
+        }
+        @for (int r = 1; r <= Model.Rows; r++)
+        {
+            <span class="seat-row-label" role="rowheader">@Row(r)</span>
+            for (int c = 1; c <= Model.Cols; c++)
+            {
+                if (byPos.TryGetValue((r, c), out var s))
+                {
+                    var typeLabel = StatusDisplay.Of(StatusDisplay.Seat, s.SeatType).Label;
+                    var pairId = partner.TryGetValue(s.SeatId, out var p) ? p : 0;
+                    var pairSide = s.SeatType == SeatType.Sweetbox && pairId != 0
+                        ? (Model.Seats.First(o => o.SeatId == pairId).Col > s.Col ? "pair-l" : "pair-r") : null;
+                    var isLocked = locked(s);
+                    <button type="button" class="seat t-@s.SeatType.ToLowerInvariant() s-@StatusKey(s) @pairSide"
+                            disabled="@(!Model.Interactive && isLocked)" aria-disabled="@(Model.Interactive && isLocked ? "true" : null)"
+                            aria-pressed="@(Model.Interactive ? (s.Status == SeatMapVm.Selected ? "true" : "false") : null)"
+                            aria-label="@Aria(s, typeLabel)" title="@(Model.Interactive ? null : Tip(s, typeLabel))" data-tip="@Tip(s, typeLabel)"
+                            data-seat-id="@(s.SeatId == 0 ? null : s.SeatId)" data-label="@s.Label" data-type="@s.SeatType" data-type-label="@typeLabel"
+                            data-row="@s.Row" data-col="@s.Col" data-status="@s.Status" data-pair="@(pairId == 0 ? null : pairId)"
+                            data-score="@(s.Score > 0 ? s.Score : null)" data-score-note="@s.ScoreNote" data-price="@(s.Price > 0 ? s.Price : null)"
+                            data-hold-bill="@s.HoldBillId" tabindex="@(Model.Interactive ? "-1" : null)">
+                        @if (s.Status == SeatDisplayStatus.Held)
+                        {
+                            <i class="bi bi-clock" aria-hidden="true"></i>
+                        }
+                        else if (s.Status == SeatDisplayStatus.HouseHold)
+                        {
+                            <i class="bi bi-lock" aria-hidden="true"></i>
+                        }
+                        else if (s.Status == SeatDisplayStatus.Maintenance)
+                        {
+                            <i class="bi bi-wrench" aria-hidden="true"></i>
+                        }
+                        else if (s.SeatType == SeatType.Wheelchair && s.Status == SeatDisplayStatus.Available)
+                        {
+                            <i class="bi bi-person-wheelchair" aria-hidden="true"></i>
+                        }
+                        else
+                        {
+                            <span aria-hidden="true">@Content(s)</span>
+                        }
+                    </button>
+                    if (s.SeatType == SeatType.Sweetbox && pairId == 0) { c++; }
+                }
+                else
+                {
+                    <span class="seat-gap" aria-hidden="true"></span>
+                }
+            }
+            <span class="seat-row-label" aria-hidden="true">@Row(r)</span>
+        }
+    </div>
+    @if (Model.ShowLegend)
+    {
+        <div class="seat-legend" aria-label="Chú thích">
+            <span><span class="seat t-standard s-free" aria-hidden="true"></span>Ghế thường</span>
+            <span><span class="seat t-vip s-free" aria-hidden="true"></span>Ghế VIP</span>
+            <span><span class="seat t-sweetbox s-free" aria-hidden="true"></span>Ghế đôi</span>
+            <span><span class="seat t-wheelchair s-free" aria-hidden="true"><i class="bi bi-person-wheelchair"></i></span>Chỗ xe lăn</span>
+            <span><span class="seat t-standard s-selected" aria-hidden="true">✓</span>Đang chọn</span>
+            <span><span class="seat t-standard s-held" aria-hidden="true"><i class="bi bi-clock"></i></span>Người khác đang giữ</span>
+            <span><span class="seat t-standard s-booked" aria-hidden="true">✕</span>Đã bán</span>
+            <span><span class="seat t-standard s-house" aria-hidden="true"><i class="bi bi-lock"></i></span>Ghế nội bộ</span>
+            <span><span class="seat t-standard s-maint" aria-hidden="true"><i class="bi bi-wrench"></i></span>Bảo trì</span>
+            @if (Model.CenterZone != null)
+            {
+                <span><span class="legend-zone" aria-hidden="true"></span>Vùng trung tâm</span>
+            }
+        </div>
+        @if (Model.ShowSeatTypeLink)
+        {
+            <p class="text-center mt-2 mb-0"><button type="button" class="btn btn-link btn-sm" data-bs-toggle="modal" data-bs-target="#seat-type-modal"><i class="bi bi-info-circle" aria-hidden="true"></i>Xem chi tiết loại ghế</button></p>
+        }
+    }
+</div>

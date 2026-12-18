@@ -1,0 +1,81 @@
+@model PeopleVm
+@* Nghệ sĩ C13 (SPEC 3.23-17, UI C13-02): thanh lọc khu vực, vai trò, ô tìm; dòng "Hiển thị N nghệ sĩ"; lưới thẻ 6 cột từ 1200px, 4 cột từ 768px,
+   2 cột trên điện thoại (ảnh tròn 120px, tên, dòng "Diễn viên · 1993"); khối "Sinh nhật tháng này" ở cuối. *@
+@{
+    ViewData["Title"] = "Nghệ sĩ";
+}
+<partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Nghệ sĩ", Description = "Đạo diễn và diễn viên của các phim đang và sắp chiếu tại FPoly Cinema.", Crumbs = new() { new("Trang chủ", "/"), new("Nghệ sĩ") } })" />
+<form class="cinema-filter" method="get" action="/people" role="search" aria-label="Lọc nghệ sĩ">
+    <div class="cinema-filter-city">
+        <label class="visually-hidden" for="people-region">Khu vực</label>
+        <select class="form-select" id="people-region" name="region" data-auto-submit>
+            <option value="">Tất cả khu vực</option>
+            @foreach (var r in PersonRegion.All)
+            {
+                <option value="@r" selected="@(r == Model.Region)">@PersonRegion.Display(r)</option>
+            }
+        </select>
+    </div>
+    <div class="cinema-filter-city">
+        <label class="visually-hidden" for="people-role">Vai trò</label>
+        <select class="form-select" id="people-role" name="role" data-auto-submit>
+            <option value="">Tất cả vai trò</option>
+            <option value="@PersonRole.Actor" selected="@(Model.Role == PersonRole.Actor)">Diễn viên</option>
+            <option value="@PersonRole.Director" selected="@(Model.Role == PersonRole.Director)">Đạo diễn</option>
+        </select>
+    </div>
+    <div class="search-box cinema-filter-q">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <label class="visually-hidden" for="people-q">Tìm theo tên nghệ sĩ</label>
+        <input class="form-control" id="people-q" name="q" type="search" value="@Model.Q" maxlength="100" placeholder="Tìm theo tên, gõ không dấu cũng được" />
+    </div>
+    <button type="submit" class="btn btn-secondary"><i class="bi bi-search" aria-hidden="true"></i>Tìm</button>
+</form>
+<p class="small text-muted" aria-live="polite">Hiển thị <span class="num">@Model.People.Count</span> nghệ sĩ</p>
+@if (Model.People.Count == 0)
+{
+    <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-person", Title = "Không có nghệ sĩ phù hợp", Text = "Bạn đổi từ khóa hoặc bỏ bớt bộ lọc khu vực, vai trò.", ActionLabel = "Xem mọi nghệ sĩ", ActionUrl = "/people", ActionIcon = "bi-arrow-counterclockwise" })" />
+}
+else
+{
+    <ul class="people-grid">
+        @foreach (var row in Model.People)
+        {
+            var p = row.Person;
+            var role = row.IsDirector && row.IsActor ? "Đạo diễn, diễn viên" : row.IsDirector ? "Đạo diễn" : "Diễn viên";
+            <li>
+                <a class="person-card" href="/people/@p.Slug">
+                    <img src="@(p.PhotoUrl ?? "/img/placeholder-poster.svg")" alt="" width="120" height="120" loading="lazy" onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" />
+                    <span class="person-card-name">@p.Name</span>
+                    <span class="person-card-sub">@role@(p.BirthDate is DateTime b ? " · " + b.Year : null)</span>
+                </a>
+            </li>
+        }
+    </ul>
+}
+
+<section class="site-section" aria-labelledby="bday-title">
+    <h2 id="bday-title" class="h4"><i class="bi bi-cake2" aria-hidden="true"></i> Sinh nhật tháng này</h2>
+    @if (Model.Birthdays.Count == 0)
+    {
+        <p class="text-muted">Tháng @Model.Today.Month không có nghệ sĩ nào sinh nhật.</p>
+    }
+    else
+    {
+        <ul class="birthday-list">
+            @foreach (var b in Model.Birthdays)
+            {
+                <li>
+                    <a class="birthday-card" href="/people/@b.Person.Slug">
+                        <img src="@(b.Person.PhotoUrl ?? "/img/placeholder-poster.svg")" alt="" width="56" height="56" loading="lazy" onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" />
+                        <span class="birthday-text">
+                            <span class="birthday-date">@b.BirthDate.ToString("dd/MM")</span>
+                            <span class="person-card-name">@b.Person.Name</span>
+                            <span class="person-card-sub">@b.TurningAge tuổi</span>
+                        </span>
+                    </a>
+                </li>
+            }
+        </ul>
+    }
+</section>

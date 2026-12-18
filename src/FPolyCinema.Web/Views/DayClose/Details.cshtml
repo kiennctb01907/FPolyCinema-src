@@ -1,0 +1,139 @@
+@model DayCloseDetailVm
+@* Chi tiết ngày đã chốt /ops/day-close/{id} (UI A15, SPEC 3.16-13..15): số gốc cố định, tổng điều chỉnh, chênh lệch sau điều chỉnh; cảnh báo khi số
+   tính lại khác số đã lưu; quản lý rạp lập điều chỉnh; in được. *@
+@{
+    Layout = "_LayoutAdmin";
+    var d = Model.Detail;
+    var c = d.Row.Close;
+    var title = $"Sổ ngày {Fmt.Date(c.BusinessDate)}";
+    var back = $"/ops/day-close?cinemaId={c.CinemaId}";
+    ViewData["Title"] = title;
+    ViewData["Crumbs"] = new List<Crumb> { new("Tổng quan"), new("Chốt sổ ngày", back), new(title) };
+    string Method(string m) => StatusDisplay.Of(StatusDisplay.Payment, m).Label;
+    var header = new PageHeaderVm
+    {
+        Title = title, Description = $"{d.Row.CinemaName} · kỳ {Fmt.DateTime(c.PeriodFrom)} – {Fmt.DateTime(c.PeriodUntil)}", Crumbs = new() { new("Chốt sổ ngày", back), new(title) },
+        Actions = @<text>
+            <a class="btn btn-ghost no-print" href="@back"><i class="bi bi-arrow-left" aria-hidden="true"></i>Về danh sách</a>
+            <button type="button" class="btn btn-secondary no-print" data-print><i class="bi bi-printer" aria-hidden="true"></i>In</button>
+        </text>,
+    };
+}
+<div class="a4-print-area">
+    <partial name="_PageHeader" model="header" />
+    @if (d.ChangedMethods.Count > 0)
+    {
+        <div class="alert-ui tone-warning" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>Số tính lại của kỳ này khác số đã chốt ở: @string.Join(", ", d.ChangedMethods.Select(Method)). Có khoản ghi vào kỳ sau khi chốt. Quản lý rạp kiểm tra rồi lập điều chỉnh; số đã chốt không tự đổi.</div>
+    }
+    @if (d.CashLedgerGap != 0)
+    {
+        <div class="alert-ui tone-danger" role="alert"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i>Lúc chốt, hai cách tính tiền mặt lệch nhau @Fmt.SignedMoney(d.CashLedgerGap). Nguyên nhân ở phần ghi chú.</div>
+    }
+    <section class="card-ui card-ui-body mb-4" aria-labelledby="dd-methods">
+        <h2 class="card-ui-title" id="dd-methods">Đối soát theo phương thức</h2>
+        <div class="table-wrap">
+            <table class="data-table is-compact">
+                <caption class="visually-hidden">Số liệu đã chốt, điều chỉnh và chênh lệch sau điều chỉnh</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Phương thức</th><th scope="col" class="num">Thu / hoàn</th><th scope="col" class="num">Số phải có</th><th scope="col" class="num">Số thực nhận</th>
+                        <th scope="col" class="num">Lệch lúc chốt</th><th scope="col" class="num">Sau điều chỉnh</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in d.Lines)
+                    {
+                        <tr>
+                            <th scope="row">@Method(l.Line.Method)</th>
+                            <td class="num money">@Fmt.Money(l.Line.InAmount)<span class="d-block cell-sub">hoàn @Fmt.Money(l.Line.RefundAmount)</span></td>
+                            <td class="num money">@Fmt.NetMoney(l.Line.ExpectedAmount)
+                                @if (l.ExpectedAdjustment != 0) { <span class="d-block cell-sub">điều chỉnh @Fmt.SignedMoney(l.ExpectedAdjustment)</span> }
+                            </td>
+                            <td class="num money">@Fmt.NetMoney(l.Line.ActualAmount)
+                                @if (l.ActualAdjustment != 0) { <span class="d-block cell-sub">điều chỉnh @Fmt.SignedMoney(l.ActualAdjustment)</span> }
+                            </td>
+                            <td class="num money @(l.OriginalDifference != 0 ? "text-danger-fg" : null)">@Fmt.SignedMoney(l.OriginalDifference)</td>
+                            <td class="num money fw-semibold @(l.Difference != 0 ? "text-danger-fg" : "text-success-fg")">@Fmt.SignedMoney(l.Difference)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <dl class="info-grid mb-0">
+            <dt>Người chốt</dt><dd>@d.Row.CloserName, lúc @Fmt.DateTime(c.ClosedAt)</dd>
+            <dt>Người xác nhận</dt><dd>@d.Row.ApproverName</dd>
+            <dt>Ghi chú</dt><dd>@(c.Note ?? "Không có")</dd>
+        </dl>
+    </section>
+    <div class="row g-4">
+        <div class="col-12 col-xl-6">
+            <section class="card-ui card-ui-body" aria-labelledby="dd-cash">
+                <h2 class="card-ui-title" id="dd-cash">Tiền mặt phải về két lúc chốt</h2>
+                <partial name="_CashFormula" model="d.Closed" />
+            </section>
+        </div>
+        <div class="col-12 col-xl-6">
+            <section class="card-ui card-ui-body" aria-labelledby="dd-adj">
+                <h2 class="card-ui-title" id="dd-adj">Điều chỉnh sau khi chốt</h2>
+                @if (d.Adjustments.Count == 0)
+                {
+                    <p class="text-muted mb-0">Chưa có điều chỉnh nào.</p>
+                }
+                else
+                {
+                    <ul class="ops-list">
+                        @foreach (var a in d.Adjustments)
+                        {
+                            <li>
+                                <span class="ops-main"><strong>@Method(a.Adjustment.Method)</strong> · @StatusDisplay.Of(StatusDisplay.AdjustmentTargets, a.Adjustment.Target).Label.ToLowerInvariant()
+                                    <span class="ops-sub">@a.Adjustment.Reason</span>
+                                    <span class="ops-sub">@a.CreatorName lập, @a.ApproverName xác nhận · <span class="num">@Fmt.DateTime(a.Adjustment.CreatedAt)</span></span></span>
+                                <span class="money fw-semibold">@Fmt.SignedMoney(a.Adjustment.Amount)</span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+            @if (Model.CanAdjust)
+            {
+                <form asp-antiforgery="true" class="card-ui card-ui-body mt-4 no-print" method="post" action="/ops/day-close/@c.Id/adjust" data-pin-form data-pin-title="Quản lý khác nhập PIN để ghi điều chỉnh" autocomplete="off" novalidate>
+                    <h2 class="card-ui-title">Lập điều chỉnh</h2>
+                    <div class="form-grid cols-2">
+                        <div>
+                            <label class="form-label" for="adj-method">Phương thức <span class="req" aria-hidden="true">*</span></label>
+                            <select id="adj-method" name="method" class="form-select">
+                                @foreach (var m in PaymentMethod.All)
+                                {
+                                    <option value="@m">@Method(m)</option>
+                                }
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label" for="adj-target">Số cần điều chỉnh <span class="req" aria-hidden="true">*</span></label>
+                            <select id="adj-target" name="target" class="form-select">
+                                <option value="@AdjustmentTarget.Actual">@StatusDisplay.Of(StatusDisplay.AdjustmentTargets, AdjustmentTarget.Actual).Label</option>
+                                <option value="@AdjustmentTarget.Expected">@StatusDisplay.Of(StatusDisplay.AdjustmentTargets, AdjustmentTarget.Expected).Label</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label" for="adj-amount">Số tiền <span class="req" aria-hidden="true">*</span></label>
+                            <div class="input-money"><input id="adj-amount" name="amount" class="form-control" inputmode="text" data-amount="signed" aria-describedby="adj-amount-help" /></div>
+                            <p class="form-text" id="adj-amount-help">Số âm là giảm, ví dụ −50.000.</p>
+                        </div>
+                        <div><partial name="_ApproverSelect" model="@(new ApproverSelectVm("adj-approver", "Quản lý xác nhận", Model.Supervisors))" /></div>
+                        <div class="span-2">
+                            <label class="form-label" for="adj-reason">Lý do <span class="req" aria-hidden="true">*</span></label>
+                            <textarea id="adj-reason" name="reason" class="form-control" rows="2" maxlength="300" placeholder="Ví dụ: ngân hàng ghi có trễ một giao dịch"></textarea>
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-end mt-3">
+                        <button type="submit" class="btn btn-primary" disabled="@(Model.Supervisors.Count == 0)"><i class="bi bi-shield-lock" aria-hidden="true"></i>Ghi điều chỉnh</button>
+                    </div>
+                </form>
+            }
+        </div>
+    </div>
+</div>
+@section Scripts {
+    <script src="~/js/pages/cash.js" asp-append-version="true"></script>
+}

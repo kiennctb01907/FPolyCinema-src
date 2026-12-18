@@ -1,0 +1,240 @@
+@model HomeVm
+@* Trang chủ C1 (UI mục 7): hero tràn hết chiều ngang (section Hero của layout, nội dung canh theo container) xoay vòng tối đa 5 phim bán chạy (UI C1-02: ảnh ngang rõ nét làm nền, không có thì poster làm mờ; poster bên phải;
+   chấm và mũi tên chuyển phim, tự chuyển sau 7 giây, dừng khi rê chuột hoặc focus, tắt khi giảm chuyển động); thanh mua vé nhanh kính mờ ngay dưới hero;
+   tab Đang chiếu và Sắp chiếu với lưới thẻ phim; khối 4 combo bắp nước; khối ưu đãi công khai. *@
+@{
+    ViewData["Title"] = "Trang chủ";
+    var slides = Model.Slides;
+    const int HomeGridMovies = 9; // 9 thẻ phim + ô "Xem tất cả" = 2 hàng đủ ở lưới 5 cột (UI C1-08)
+}
+@section Hero {
+@if (slides.Count > 0)
+{
+    <section class="home-hero" aria-roledescription="băng chuyền" aria-label="Phim nổi bật" data-hero>
+        @for (int i = 0; i < slides.Count; i++)
+        {
+            var f = slides[i];
+            var embed = MovieDisplayRules.TrailerEmbedUrl(f.TrailerUrl);
+            <article class="home-hero-slide @(i == 0 ? "is-active" : null)" role="group" aria-roledescription="trang" aria-label="@(i + 1) / @slides.Count: @f.Title" aria-hidden="@(i == 0 ? "false" : "true")" data-hero-slide>
+                @if (!string.IsNullOrEmpty(f.BackdropUrl))
+                {
+                    <img class="home-hero-bg is-backdrop" src="@f.BackdropUrl" alt="" width="1600" height="900" loading="@(i == 0 ? "eager" : "lazy")" onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" />
+                }
+                else
+                {
+                    <img class="home-hero-bg" src="@(f.PosterUrl ?? "/img/placeholder-poster.svg")" alt="" width="1200" height="420" loading="@(i == 0 ? "eager" : "lazy")" onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" />
+                }
+                <div class="container-xl home-hero-inner">
+                <div class="home-hero-body">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <partial name="_AgeBadge" model="@(new AgeBadgeVm(f.AgeRating, false, true))" />
+                        @if (f.Rank is int rank)
+                        {
+                            <span class="home-hero-rank"><i class="bi bi-trophy-fill" aria-hidden="true"></i>Top @rank bán chạy</span>
+                        }
+                        @if (f.Score != null)
+                        {
+                            <span class="home-hero-score"><i class="bi bi-star-fill" aria-hidden="true"></i>@f.Score</span>
+                        }
+                    </div>
+                    @if (i == 0)
+                    {
+                        <h1 class="home-hero-title">@f.Title</h1>
+                    }
+                    else
+                    {
+                        <h2 class="home-hero-title">@f.Title</h2>
+                    }
+                    @if (!string.IsNullOrEmpty(f.Tagline))
+                    {
+                        <p class="home-hero-tagline">@f.Tagline</p>
+                    }
+                    <p class="home-hero-meta">@f.Meta</p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a class="btn btn-primary btn-lg" href="@f.BookUrl" tabindex="@(i == 0 ? null : "-1")"><i class="bi bi-ticket-perforated" aria-hidden="true"></i>Đặt vé</a>
+                        @if (embed != null)
+                        {
+                            <button type="button" class="btn btn-ghost btn-lg" data-trailer="@embed" data-trailer-title="Trailer @f.Title" tabindex="@(i == 0 ? null : "-1")"><i class="bi bi-play-circle" aria-hidden="true"></i>Xem trailer</button>
+                        }
+                        <a class="btn btn-ghost btn-lg" href="/movies/@f.Id" tabindex="@(i == 0 ? null : "-1")"><i class="bi bi-info-circle" aria-hidden="true"></i>Chi tiết</a>
+                    </div>
+                </div>
+                <a class="home-hero-poster" href="/movies/@f.Id" tabindex="-1" aria-hidden="true">
+                    <img src="@(f.PosterUrl ?? "/img/placeholder-poster.svg")" alt="" width="260" height="390" loading="@(i == 0 ? "eager" : "lazy")" onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" />
+                </a>
+                </div>
+            </article>
+        }
+        @if (slides.Count > 1)
+        {
+            <div class="container-xl home-hero-nav-wrap"><div class="home-hero-nav">
+                <button type="button" class="home-hero-arrow" data-hero-step="-1" aria-label="Phim trước"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+                <div class="home-hero-dots" role="tablist" aria-label="Chọn phim nổi bật">
+                    @for (int i = 0; i < slides.Count; i++)
+                    {
+                        <button type="button" role="tab" class="home-hero-dot @(i == 0 ? "is-active" : null)" aria-selected="@(i == 0 ? "true" : "false")" aria-label="@slides[i].Title" data-hero-go="@i"><span></span></button>
+                    }
+                </div>
+                <button type="button" class="home-hero-arrow" data-hero-step="1" aria-label="Phim sau"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+            </div></div>
+        }
+    </section>
+}
+}
+@if (slides.Count == 0)
+{
+    <section class="hero-lite site-section">
+        <h1>Chào mừng tới FPoly Cinema</h1>
+        <p class="text-muted fs-5 mb-0">Lịch chiếu mới sẽ sớm được cập nhật.</p>
+    </section>
+}
+
+<form class="quick-buy" action="/booking" method="get" data-quick-buy aria-label="Mua vé nhanh">
+    <div class="quick-buy-field">
+        <label class="form-label" for="qb-cinema">Rạp</label>
+        <select class="form-select" id="qb-cinema" data-qb="cinema">
+            <option value="">Tất cả rạp</option>
+            @foreach (var c in Model.Cinemas)
+            {
+                <option value="@c.Id" selected="@(c.Id == Model.CinemaId)">@c.Name</option>
+            }
+        </select>
+    </div>
+    <div class="quick-buy-field">
+        <label class="form-label" for="qb-movie">Phim</label>
+        <select class="form-select" id="qb-movie" data-qb="movie" disabled><option value="">Chọn phim</option></select>
+    </div>
+    <div class="quick-buy-field">
+        <label class="form-label" for="qb-date">Ngày</label>
+        <select class="form-select" id="qb-date" data-qb="date" disabled><option value="">Chọn ngày</option></select>
+    </div>
+    <div class="quick-buy-field">
+        <label class="form-label" for="qb-time">Suất</label>
+        <select class="form-select" id="qb-time" data-qb="time" disabled><option value="">Chọn suất</option></select>
+    </div>
+    <button type="submit" class="btn btn-primary quick-buy-go" disabled data-qb="go"><i class="bi bi-lightning-charge" aria-hidden="true"></i>Mua vé</button>
+    <p class="field-error quick-buy-error" role="alert" data-qb="error" hidden><span>Chưa tải được lịch chiếu. Bạn kiểm tra mạng rồi</span> <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-qb="retry">thử lại</button></p>
+</form>
+
+<section class="site-section" aria-labelledby="movies-title">
+    <div class="section-head">
+        <h2 id="movies-title" class="visually-hidden">Phim</h2>
+        <nav class="page-tabs" aria-label="Danh sách phim">
+            <a class="@(Model.Tab == "now" ? "active" : null)" href="/?tab=now#movies-title" aria-current="@(Model.Tab == "now" ? "page" : null)">Đang chiếu</a>
+            <a class="@(Model.Tab == "soon" ? "active" : null)" href="/?tab=soon#movies-title" aria-current="@(Model.Tab == "soon" ? "page" : null)">Sắp chiếu</a>
+        </nav>
+        <a class="btn btn-ghost" href="/movies?tab=@Model.Tab">Xem tất cả<i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+    </div>
+    @if (Model.Tab == "now")
+    {
+        <div class="sort-bar">
+            <div class="segmented" role="group" aria-label="Sắp xếp phim đang chiếu">
+                @foreach (var s in BoxOfficeRules.Sorts)
+                {
+                    <a class="@(Model.Sort == s ? "is-active" : null)" href="/?tab=now&amp;sort=@s#movies-title" aria-current="@(Model.Sort == s ? "true" : null)">@BoxOfficeRules.SortLabel(s)</a>
+                }
+            </div>
+            <a class="btn btn-ghost btn-sm" href="/box-office"><i class="bi bi-trophy" aria-hidden="true"></i>Xem xếp hạng phòng vé</a>
+        </div>
+    }
+    @{ var list = Model.Tab == "now" ? Model.NowShowing : Model.ComingSoon; }
+    @if (list.Count == 0)
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-film", Title = Model.Tab == "now" ? "Chưa có phim đang chiếu" : "Chưa có phim sắp chiếu", Text = "Lịch chiếu mới sẽ sớm được cập nhật.", ActionLabel = "Xem lịch chiếu", ActionUrl = "/showtimes", ActionIcon = "bi-calendar3" })" />
+    }
+    else
+    {
+        <div class="movie-grid">
+            @foreach (var m in list.Take(HomeGridMovies))
+            {
+                <partial name="_MovieCard" model="m" />
+            }
+            @* UI C1-08: ô cuối lưới dẫn tới danh sách đầy đủ, lấp hàng cuối của lưới 5 cột *@
+            <a class="movie-more-tile" href="/movies?tab=@Model.Tab">
+                <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>
+                <span class="fw-semibold">Xem tất cả</span>
+                <span class="small text-muted">@list.Count phim @(Model.Tab == "now" ? "đang chiếu" : "sắp chiếu")</span>
+            </a>
+        </div>
+    }
+</section>
+
+<section class="site-section" aria-labelledby="combo-title">
+    <div class="section-head">
+        <h2 id="combo-title">Combo bắp nước nổi bật</h2>
+        <a class="btn btn-ghost" href="/menu">Xem thực đơn<i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+    </div>
+    @if (Model.Combos.Count == 0)
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-cup-straw", Title = "Chưa có combo", Text = "Thực đơn bắp nước sẽ sớm được cập nhật.", ActionLabel = "Xem thực đơn", ActionUrl = "/menu", ActionIcon = "bi-cup-straw" })" />
+    }
+    else
+    {
+        <div class="combo-grid">
+            @foreach (var c in Model.Combos)
+            {
+                <article class="combo-card @(c.SoldOut ? "is-soldout" : null)">
+                    <div class="food-img">
+                        <img src="@(c.Image ?? "/img/placeholder-food.svg")" alt="@c.Name" width="300" height="300" loading="lazy" onerror="this.onerror=null;this.src='/img/placeholder-food.svg'" />
+                        @if (c.SoldOut)
+                        {
+                            <div class="soldout" role="status">Tạm hết</div>
+                        }
+                    </div>
+                    <h3 class="h6 text-clamp-2 mb-1">@c.Name</h3>
+                    <p class="money mb-0">@Fmt.Money(c.Price)</p>
+                </article>
+            }
+        </div>
+        <p class="text-muted small mt-3 mb-0">Chọn combo khi đặt vé online (bước 3) hoặc mua tại quầy.</p>
+    }
+</section>
+
+<section class="site-section" id="uu-dai" aria-labelledby="promo-title">
+    <h2 id="promo-title">Ưu đãi</h2>
+    @if (Model.Promos.Count == 0)
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-gift", Title = "Chưa có ưu đãi công khai", Text = "Theo dõi trang để nhận ưu đãi mới nhất.", ActionLabel = "Xem phim", ActionUrl = "/movies", ActionIcon = "bi-film" })" />
+    }
+    else
+    {
+        <div class="promo-grid">
+            @foreach (var v in Model.Promos)
+            {
+                <article class="promo-card">
+                    <i class="bi bi-ticket-detailed promo-icon" aria-hidden="true"></i>
+                    <div class="min-w-0">
+                        <h3 class="h6 mb-1">@VoucherText.Title(v)</h3>
+                        <p class="small text-muted mb-2">@VoucherText.Condition(v)</p>
+                        <p class="mb-0">Mã <span class="promo-code">@v.Code</span></p>
+                    </div>
+                </article>
+            }
+        </div>
+        @* SPEC 3.15-03: thể lệ chung của voucher *@
+        <p class="small text-muted mt-3 mb-0"><i class="bi bi-info-circle" aria-hidden="true"></i> @string.Join(" ", FPolyCinema.Web.Domain.Rules.VoucherAdminRules.CommonTerms)</p>
+    }
+</section>
+
+@if (slides.Any(x => MovieDisplayRules.TrailerEmbedUrl(x.TrailerUrl) != null))
+{
+    @* Hộp thoại trailer dùng chung cho các phim của hero (như UI C2-14): iframe gắn khi mở và gỡ khi đóng để dừng phát *@
+    <div class="modal fade" id="trailer-modal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="trailer-modal-title">
+        <div class="modal-dialog modal-dialog-centered trailer-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="trailer-modal-title" data-trailer-heading>Trailer</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body p-0">
+                    <div class="trailer-frame"><iframe title="Trailer" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen data-trailer-frame></iframe></div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script src="~/js/pages/quick-buy.js" asp-append-version="true"></script>
+    <script src="~/js/pages/home-hero.js" asp-append-version="true"></script>
+}

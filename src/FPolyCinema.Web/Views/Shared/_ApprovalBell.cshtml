@@ -1,0 +1,43 @@
+@* Chuông phê duyệt kèm số yêu cầu đang chờ (UI U4-08). Chỉ quản lý ca và quản lý rạp thấy. *@
+@if (Shell.IsSupervisor)
+{
+    var count = Shell.PendingApprovals;
+    var list = count > 0 ? Shell.PendingApprovalList() : Array.Empty<PendingApprovalRow>();
+    <div class="dropdown bell">
+        <button type="button" class="btn btn-ghost btn-icon" data-bs-toggle="dropdown" aria-expanded="false"
+                aria-label="@(count > 0 ? $"Có {count} yêu cầu phê duyệt đang chờ" : "Không có yêu cầu phê duyệt nào đang chờ")">
+            <i class="bi bi-bell" aria-hidden="true"></i>
+            @if (count > 0)
+            {
+                <span class="count-pill" aria-hidden="true">@(count > 99 ? "99+" : count.ToString())</span>
+            }
+        </button>
+        <div class="dropdown-menu dropdown-menu-end p-0">
+            <h2 class="dropdown-header">Yêu cầu phê duyệt đang chờ</h2>
+            <div data-bell-body>
+            @if (list.Count == 0)
+            {
+                <p class="px-3 pb-3 mb-0 text-muted small">Không có yêu cầu nào đang chờ duyệt.</p>
+            }
+            else
+            {
+                @* Bấm vào yêu cầu để mở popup duyệt hoặc từ chối từ xa (UI A7, approvals.js) *@
+                <ul class="list-unstyled mb-0">
+                    @foreach (var a in list)
+                    {
+                        <li data-approval-id="@a.Id">
+                            <button type="button" class="dropdown-item d-flex flex-column align-items-start" data-approval-open="@a.Id" data-code="@a.BillCode"
+                                    data-reason="@a.Reason" data-requester="@a.RequesterName" data-requester-id="@a.RequestedBy" data-time="@Fmt.Time(a.CreatedAt)">
+                                <span class="fw-500">Hủy hóa đơn @a.BillCode</span>
+                                <span class="small text-muted">@a.RequesterName · <span class="num">@Fmt.DateTime(a.CreatedAt)</span></span>
+                                <span class="small text-truncate-1">@a.Reason</span>
+                            </button>
+                        </li>
+                    }
+                </ul>
+                <a class="dropdown-item text-primary small" href="/ops">Xem tất cả ở trang Vận hành ca</a>
+            }
+            </div>
+        </div>
+    </div>
+}

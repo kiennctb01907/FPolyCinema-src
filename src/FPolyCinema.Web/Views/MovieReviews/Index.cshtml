@@ -1,0 +1,60 @@
+@model ReviewListVm
+@* A24. Đánh giá phim (SPEC 3.22-07, UI A24-01, A24-02): 3 thẻ tóm tắt; thanh lọc (tìm trong nhận xét, phim, số sao, trạng thái); bảng đánh giá;
+   "Ẩn" mở hộp nhập lý do, "Hiện lại" hỏi lại bằng hộp xác nhận. Chỉ quản lý rạp. *@
+@{
+    Layout = "_LayoutAdmin";
+    ViewData["Title"] = "Đánh giá phim";
+    ViewData["Crumbs"] = new List<Crumb> { new("Phim và lịch chiếu"), new("Đánh giá phim") };
+    var header = new PageHeaderVm
+    {
+        Title = "Đánh giá phim",
+        Description = "Điểm và nhận xét của khách đã xem phim tại rạp. Ẩn nhận xét vi phạm kèm lý do; không sửa được lời của khách.",
+        Crumbs = new() { new("Phim và lịch chiếu"), new("Đánh giá phim") },
+    };
+    var filter = new FilterBarVm
+    {
+        SearchValue = Model.Query, SearchLabel = "Tìm trong nhận xét", SearchPlaceholder = "Nhập từ khóa",
+        Selects = new()
+        {
+            new FilterSelect("movieId", "Phim", Model.Movies.Select(m => (m.Id.ToString(), m.Title)).ToList(), Model.MovieId?.ToString(), "Mọi phim"),
+            new FilterSelect("rating", "Số sao", Enumerable.Range(ReviewRules.MinRating, ReviewRules.MaxRating).Reverse().Select(i => (i.ToString(), $"{i} sao")).ToList(), Model.Rating?.ToString(), "Mọi số sao"),
+            new FilterSelect("state", "Trạng thái", new List<(string, string)> { ("visible", "Đang hiện"), ("hidden", "Đã ẩn") }, Model.State, "Mọi trạng thái"),
+        },
+        HasFilter = Model.HasFilter, ClearUrl = "/admin/reviews",
+    };
+}
+<partial name="_PageHeader" model="header" />
+<section class="kpi-row mb-4" aria-label="Tóm tắt đánh giá">
+    <partial name="_KpiCard" model="@(new KpiCardVm("bi-chat-square-text", "Tổng số đánh giá", Fmt.Number(Model.Total), null, "info"))" />
+    <partial name="_KpiCard" model="@(new KpiCardVm("bi-star", "Điểm trung bình (đang hiện)", Model.Total - Model.Hidden > 0 ? ReviewRules.FormatScore(Model.Average) + " / 5" : "–", null, "warning"))" />
+    <partial name="_KpiCard" model="@(new KpiCardVm("bi-eye-slash", "Đã ẩn", Fmt.Number(Model.Hidden), null, "danger"))" />
+</section>
+<partial name="_FilterBar" model="filter" />
+<div data-region data-url="@QueryUrl.Current(Context.Request)">
+    <partial name="_TableSkeleton" model="@("reviews")" />
+    <div data-region-content>
+        <partial name="_Table" model="Model" />
+    </div>
+</div>
+
+<div class="modal fade" id="review-hide" tabindex="-1" aria-labelledby="review-hide-title" aria-modal="true" role="dialog">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-antiforgery="true" class="modal-content" method="post" data-review-hide-form autocomplete="off" novalidate>
+            <div class="modal-header"><h2 class="modal-title" id="review-hide-title">Ẩn đánh giá</h2></div>
+            <div class="modal-body">
+                <p class="small text-muted" data-review-hide-summary></p>
+                <label class="form-label" for="hide-reason">Lý do ẩn (khách sẽ thấy lý do này) <span class="req" aria-hidden="true">*</span></label>
+                <textarea id="hide-reason" name="reason" class="form-control" rows="3" maxlength="@ReviewRules.MaxHideReasonLength" placeholder="Ví dụ: nhận xét có lời lẽ xúc phạm"></textarea>
+                <p class="form-text mb-0">Từ @ReviewRules.MinHideReasonLength đến @ReviewRules.MaxHideReasonLength ký tự. Đánh giá bị ẩn không tính vào điểm phim.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Quay lại</button>
+                <button type="submit" class="btn btn-danger"><i class="bi bi-eye-slash" aria-hidden="true"></i>Ẩn đánh giá</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/pages/reviews-admin.js" asp-append-version="true"></script>
+}

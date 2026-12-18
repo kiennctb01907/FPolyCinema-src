@@ -1,0 +1,22 @@
+@model DayFigures
+@* Hai cách tính tiền mặt phải về két (SPEC 3.16-10): theo tiền đếm được và theo bán hàng; hai kết quả phải bằng nhau. *@
+<div class="table-wrap">
+    <table class="data-table">
+        <caption class="visually-hidden">Hai cách tính tiền mặt phải về két</caption>
+        <tbody>
+            <tr><th scope="row">Rút về két giữa ca</th><td class="num money">@Fmt.SignedMoney(Model.SafeDrops)</td></tr>
+            <tr><th scope="row">Đếm được khi đóng @Model.ShiftCount ca</th><td class="num money">@Fmt.SignedMoney(Model.Counted)</td></tr>
+            <tr><th scope="row">Tiền đầu ca</th><td class="num money">@Fmt.SignedMoney(-Model.OpeningFloats)</td></tr>
+            <tr><th scope="row">Bổ sung tiền lẻ từ két</th><td class="num money">@Fmt.SignedMoney(-Model.PaidIn)</td></tr>
+            @if (Model.CashWithoutShift != 0)
+            {
+                <tr><th scope="row">Tiền mặt không gắn ca</th><td class="num money">@Fmt.SignedMoney(Model.CashWithoutShift)</td></tr>
+            }
+            <tr><th scope="row">Theo tiền đếm được</th><td class="num money fw-semibold">@Fmt.NetMoney(DailyCloseRules.HandoverCash(Model))</td></tr>
+            <tr><th scope="row">Tiền mặt thu trừ hoàn</th><td class="num money">@Fmt.SignedMoney(Model.Of(PaymentMethod.Cash).Net)</td></tr>
+            <tr><th scope="row">Chi tiền trong ca</th><td class="num money">@Fmt.SignedMoney(-Model.PaidOut)</td></tr>
+            <tr><th scope="row">Thừa hoặc thiếu khi đóng ca</th><td class="num money @(Model.Discrepancies < 0 ? "text-danger-fg" : null)">@Fmt.SignedMoney(Model.Discrepancies)</td></tr>
+            <tr><th scope="row">Theo bán hàng</th><td class="num money fw-semibold">@Fmt.NetMoney(DailyCloseRules.HandoverFromSales(Model))</td></tr>
+        </tbody>
+    </table>
+</div>

@@ -1,0 +1,48 @@
+@model LeaveTableVm
+@* Bảng đơn nghỉ (UI P10-03, A21-02): loại, khoảng ngày, số ngày, trạng thái, người và ghi chú duyệt; nút hủy khi còn hủy được. *@
+<div class="table-wrap">
+    <table class="data-table">
+        <caption class="visually-hidden">Đơn nghỉ</caption>
+        <thead>
+            <tr>
+                @if (Model.ForManager) { <th scope="col">Nhân viên</th> }
+                <th scope="col">Loại</th><th scope="col">Ngày nghỉ</th><th scope="col" class="num">Số ngày</th><th scope="col">Trạng thái</th><th scope="col">Duyệt, ghi chú</th>
+                @if (Model.CanEdit) { <th scope="col"><span class="visually-hidden">Thao tác</span></th> }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                var r = row.Request;
+                <tr>
+                    @if (Model.ForManager) { <th scope="row" class="cell-wide"><span class="cell-main">@row.UserName</span></th> }
+                    <td class="cell-wide">@StatusDisplay.Of(StatusDisplay.LeaveTypes, r.LeaveType).Label
+                        @if (!string.IsNullOrEmpty(r.Reason)) { <span class="d-block cell-sub">@r.Reason</span> }</td>
+                    <td class="num">@Fmt.Date(r.FromDate)@(r.ToDate != r.FromDate ? " – " + Fmt.Date(r.ToDate) : null)@(r.HalfDay ? " (nửa ngày)" : null)</td>
+                    <td class="num">@Fmt.Decimal(r.Days)</td>
+                    <td><partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.LeaveStatuses, r.Status))" /></td>
+                    <td>
+                        @if (row.DeciderName != null) { <span class="cell-main">@row.DeciderName</span> }
+                        @if (r.DecisionNote != null) { <span class="d-block cell-sub">@r.DecisionNote</span> }
+                        @if (row.CreatorName != null) { <span class="d-block cell-sub">Ghi thay bởi @row.CreatorName</span> }
+                        @if (row.DeciderName == null && r.DecisionNote == null && row.CreatorName == null) { <span class="text-muted">–</span> }
+                    </td>
+                    @if (Model.CanEdit)
+                    {
+                        <td class="text-end">
+                            @if (!Model.ForManager && row.CanCancelSelf)
+                            {
+                                <button type="button" class="btn btn-ghost btn-sm" data-leave-cancel="/pos/leave/@r.Id/cancel" data-leave-text="@LeaveService.Describe(r)"><i class="bi bi-x-circle" aria-hidden="true"></i>Hủy đơn</button>
+                            }
+                            else if (Model.ForManager && row.CanCancelManager && r.UserId != Model.SelfId)
+                            {
+                                <button type="button" class="btn btn-ghost btn-sm" data-leave-note="/ops/leave/@r.Id/cancel" data-note-title="Hủy đơn đã duyệt · @row.UserName"
+                                        data-note-submit="Hủy đơn" data-note-text="@LeaveService.Describe(r). Ca đã gỡ khỏi lịch không tự thêm lại."><i class="bi bi-x-circle" aria-hidden="true"></i>Hủy</button>
+                            }
+                        </td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

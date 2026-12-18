@@ -1,0 +1,141 @@
+@model CustomerDetailsVm
+@* A12-02. Hồ sơ khách hàng (SPEC 3.15-06, 3.15-07): thông tin đầy đủ, hạng, điểm, ví, chi tiêu 12 tháng; hóa đơn, ví, điểm, voucher;
+   khóa hoặc mở tài khoản kèm lý do. Lần xem này được ghi nhật ký (CUSTOMER_VIEWED). *@
+@{
+    Layout = "_LayoutAdmin";
+    var p = Model.Profile;
+    var u = p.User;
+    ViewData["Title"] = u.FullName;
+    ViewData["Crumbs"] = new List<Crumb> { new("Bán hàng"), new("Khách hàng", "/admin/customers"), new(u.FullName) };
+}
+<partial name="_PageHeader" model="@(new PageHeaderVm { Title = u.FullName, Description = (u.MemberCode ?? "") + " · " + StatusDisplay.Of(StatusDisplay.Tier, u.Tier).Label, Crumbs = new() { new("Khách hàng", "/admin/customers"), new(u.FullName) } })" />
+<p class="small text-muted"><i class="bi bi-shield-lock" aria-hidden="true"></i> Lần xem này được ghi vào nhật ký thao tác. Chỉ dùng thông tin khách cho việc hỗ trợ khách.</p>
+<div class="row g-4">
+    <div class="col-12 col-lg-5">
+        <section class="card-ui card-ui-body mb-4" aria-labelledby="info">
+            <div class="profile-head mb-4">
+                <span class="avatar avatar-lg" aria-hidden="true">@Fmt.Initials(u.FullName)</span>
+                <div>
+                    <h2 class="card-ui-title mb-1" id="info">@u.FullName</h2>
+                    <partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.Tier, u.Tier))" />
+                </div>
+            </div>
+            <dl class="detail-list">
+                <dt>Email</dt><dd>@u.Email</dd>
+                <dt>Số điện thoại</dt><dd class="num">@(u.Phone ?? "–")</dd>
+                <dt>Ngày sinh</dt><dd class="num">@(u.BirthDate is DateTime bd ? Fmt.Date(bd) : "–")</dd>
+                <dt>Mã thành viên</dt><dd class="num">@(u.MemberCode ?? "–")</dd>
+                <dt>Điểm</dt><dd class="num">@Fmt.Number(u.LoyaltyPoints)</dd>
+                <dt>Ví FPoly</dt><dd class="money">@Fmt.Money(u.WalletBalance)</dd>
+                <dt>Chi tiêu 12 tháng</dt><dd class="money">@Fmt.Money(p.Spend12Months)</dd>
+                <dt>Ngày đăng ký</dt><dd class="num">@Fmt.Date(u.CreatedAt)</dd>
+            </dl>
+            <div class="tier-progress mt-3" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@p.Progress.Percent" aria-label="Tiến độ tới hạng kế tiếp">
+                <span class="tier-progress-fill" style="--pct: @p.Progress.Percent%"></span>
+            </div>
+            <p class="small text-muted mb-0">@(p.Progress.NextTier != null ? $"Còn {Fmt.Money(Math.Max(0, p.Progress.NextThreshold - p.Spend12Months))} để lên hạng {StatusDisplay.Of(StatusDisplay.Tier, p.Progress.NextTier).Label}." : "Đang ở hạng cao nhất.")</p>
+        </section>
+        <section class="card-ui card-ui-body" aria-labelledby="lock" data-customer-lock data-url="/admin/customers/@u.Id/set-active" data-active="@(u.Active ? "1" : "0")">
+            <h2 class="card-ui-title" id="lock">Đăng nhập</h2>
+            <p class="mb-2">Trạng thái: <span class="status-badge tone-@(u.Active ? "success" : "danger")">@(u.Active ? "Đang hoạt động" : "Đã khóa")</span></p>
+            <p class="text-muted small">Khóa tài khoản thì khách không đăng nhập được nữa, phiên đang mở hết hiệu lực; lịch sử vé, điểm và ví được giữ nguyên. Điểm và ví không sửa trực tiếp ở đây.</p>
+            <button type="button" class="btn @(u.Active ? "btn-danger" : "btn-primary")" data-lock-open><i class="bi @(u.Active ? "bi-lock" : "bi-unlock")" aria-hidden="true"></i>@(u.Active ? "Khóa tài khoản" : "Mở khóa tài khoản")</button>
+        </section>
+    </div>
+    <div class="col-12 col-lg-7">
+        <section class="card-ui card-ui-body mb-4" aria-labelledby="bills">
+            <h2 class="card-ui-title" id="bills">Hóa đơn gần đây</h2>
+            @if (p.Bills.Count == 0)
+            {
+                <p class="text-muted mb-0">Khách chưa có hóa đơn nào.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <caption class="visually-hidden">Hóa đơn gần đây của khách</caption>
+                        <thead><tr><th scope="col">Hóa đơn</th><th scope="col">Phim</th><th scope="col">Trạng thái</th><th scope="col" class="num">Tổng tiền</th></tr></thead>
+                        <tbody>
+                            @foreach (var b in p.Bills)
+                            {
+                                <tr>
+                                    <td class="cell-title"><a class="cell-main" href="/admin/bills/@b.Id">@b.Code</a><div class="cell-sub">@Fmt.DateTime(b.CreatedAt) · @StatusDisplay.Of(StatusDisplay.Channel, b.Channel).Label</div></td>
+                                    <td data-label="Phim">@(b.MovieTitle ?? "Chỉ bắp nước")<div class="cell-sub">@b.CinemaName</div></td>
+                                    <td data-label="Trạng thái"><partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.Bill, b.Status))" /></td>
+                                    <td class="num money" data-label="Tổng tiền">@Fmt.Money(b.Total)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+        <div class="row g-4">
+            <section class="col-12" aria-labelledby="wallet">
+                <div class="card-ui card-ui-body h-100">
+                    <h2 class="card-ui-title" id="wallet">Ví</h2>
+                    @if (p.Wallet.Count == 0) { <p class="text-muted mb-0">Chưa có giao dịch ví.</p> }
+                    else
+                    {
+                        <ul class="history-list">
+                            @foreach (var w in p.Wallet)
+                            {
+                                <li><span class="min-w-0"><span class="d-block">@w.Reason</span><span class="small text-muted">@Fmt.DateTime(w.CreatedAt)</span></span><span class="money @(w.Amount >= 0 ? "text-success-fg" : "text-danger-fg")">@(w.Amount >= 0 ? "+" : "−")@Fmt.Money(Math.Abs(w.Amount))</span></li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </section>
+            <section class="col-12" aria-labelledby="points">
+                <div class="card-ui card-ui-body h-100">
+                    <h2 class="card-ui-title" id="points">Điểm</h2>
+                    @if (p.Points.Count == 0) { <p class="text-muted mb-0">Chưa có giao dịch điểm.</p> }
+                    else
+                    {
+                        <ul class="history-list">
+                            @foreach (var pt in p.Points)
+                            {
+                                <li><span class="min-w-0"><span class="d-block">@pt.Reason</span><span class="small text-muted">@Fmt.DateTime(pt.CreatedAt)</span></span><span class="num @(pt.Points >= 0 ? "text-success-fg" : "text-danger-fg")">@(pt.Points >= 0 ? "+" : "−")@Fmt.Number(Math.Abs(pt.Points)) điểm</span></li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </section>
+        </div>
+        <section class="card-ui card-ui-body mt-4" aria-labelledby="vouchers">
+            <h2 class="card-ui-title" id="vouchers">Voucher của khách</h2>
+            @if (p.Vouchers.Count == 0) { <p class="text-muted mb-0">Khách chưa có voucher riêng.</p> }
+            else
+            {
+                <ul class="history-list">
+                    @foreach (var v in p.Vouchers)
+                    {
+                        var st = VoucherText.State(v, Model.Now);
+                        <li><span class="min-w-0"><a class="d-block promo-code" href="/admin/vouchers/@v.Id">@v.Code</a><span class="small text-muted">@VoucherText.Title(v) · @VoucherText.Condition(v)</span></span><span class="status-badge tone-@st.Tone">@st.Label</span></li>
+                    }
+                </ul>
+            }
+        </section>
+    </div>
+</div>
+
+<div class="modal fade" id="customer-lock" tabindex="-1" aria-labelledby="customer-lock-title" aria-modal="true" role="dialog">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" data-lock-form autocomplete="off" novalidate>
+            <div class="modal-header"><h2 class="modal-title" id="customer-lock-title">@(u.Active ? "Khóa tài khoản" : "Mở khóa tài khoản") @u.FullName</h2></div>
+            <div class="modal-body">
+                <label class="form-label" for="lock-reason">Lý do (ghi vào nhật ký) <span class="req" aria-hidden="true">*</span></label>
+                <textarea id="lock-reason" name="reason" class="form-control" rows="3" maxlength="300" placeholder="@(u.Active ? "Ví dụ: khách yêu cầu tạm khóa vì mất điện thoại" : "Ví dụ: khách đã xác minh lại danh tính tại quầy")"></textarea>
+                <p class="form-text mb-0">Ít nhất @Model.MinReasonLength ký tự.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Quay lại</button>
+                <button type="submit" class="btn @(u.Active ? "btn-danger" : "btn-primary")" data-lock-submit>@(u.Active ? "Khóa tài khoản" : "Mở khóa")</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/pages/customers.js" asp-append-version="true"></script>
+}

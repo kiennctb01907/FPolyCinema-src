@@ -1,0 +1,76 @@
+@model PersonPageVm
+@* Trang một nghệ sĩ C13 (SPEC 3.23-18, UI C13-03): cột trái ảnh 240px bo góc lớn; cột phải nhãn vai trò viết hoa nhỏ, tên 32px, tên thật muted,
+   lưới thông tin (sinh ngày kèm tuổi tính theo IClock, quê quán, giới tính), "Giới thiệu" thu gọn 6 dòng có "Xem thêm";
+   "Phim tham gia" mới trước: poster 80px, tên, năm, thể loại, vai, chip điểm, nút "Đặt vé" khi phim đang có suất mở bán. *@
+@{
+    var p = Model.Person;
+    ViewData["Title"] = p.Name;
+}
+<nav aria-label="Đường dẫn"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="/">Trang chủ</a></li><li class="breadcrumb-item"><a href="/people">Nghệ sĩ</a></li><li class="breadcrumb-item active" aria-current="page">@p.Name</li></ol></nav>
+<article class="person-profile" aria-labelledby="person-name">
+    <div class="person-photo">
+        <img src="@(p.PhotoUrl ?? "/img/placeholder-poster.svg")" alt="Ảnh chân dung @p.Name" width="240" height="240" onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" />
+    </div>
+    <div class="person-info">
+        @if (Model.Roles.Count > 0)
+        {
+            <p class="person-roles">@string.Join(" · ", Model.Roles)</p>
+        }
+        <h1 id="person-name" class="person-name">@p.Name</h1>
+        @if (!string.IsNullOrEmpty(p.RealName))
+        {
+            <p class="text-muted mb-0">Tên thật: @p.RealName</p>
+        }
+        <dl class="movie-facts">
+            <div><dt>Sinh ngày</dt><dd>@(p.BirthDate is DateTime b ? $"{Fmt.Date(b)} ({Model.Age} tuổi)" : "–")</dd></div>
+            <div><dt>Quê quán</dt><dd>@(p.Hometown ?? "–")</dd></div>
+            <div><dt>Giới tính</dt><dd>@(p.Gender == null ? "–" : PersonGender.Display(p.Gender))</dd></div>
+            <div><dt>Khu vực</dt><dd>@PersonRegion.Display(p.Region)</dd></div>
+        </dl>
+        @if (!string.IsNullOrEmpty(p.Bio))
+        {
+            <section aria-labelledby="bio-title" class="w-100">
+                <h2 id="bio-title" class="h5">Giới thiệu</h2>
+                <div class="person-bio is-clamped" id="person-bio" data-clamp>@p.Bio</div>
+                <button type="button" class="btn btn-link px-0" data-clamp-toggle="person-bio" aria-expanded="false" aria-controls="person-bio" hidden>Xem thêm</button>
+            </section>
+        }
+    </div>
+</article>
+
+<section class="site-section" aria-labelledby="films-title">
+    <h2 id="films-title" class="h4">Phim tham gia</h2>
+    @if (Model.Films.Count == 0)
+    {
+        <p class="text-muted">Chưa có phim nào đang hiển thị trên FPoly Cinema.</p>
+    }
+    else
+    {
+        <ul class="person-films">
+            @foreach (var f in Model.Films)
+            {
+                <li class="person-film">
+                    <a href="/movies/@f.MovieId" tabindex="-1" aria-hidden="true"><img src="@(f.PosterUrl ?? "/img/placeholder-poster.svg")" alt="" width="80" height="120" loading="lazy" onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" /></a>
+                    <div class="person-film-body">
+                        <h3 class="h6 mb-1"><a href="/movies/@f.MovieId">@f.Title</a> <partial name="_AgeBadge" model="@(new AgeBadgeVm(f.AgeRating))" /></h3>
+                        <p class="small text-muted mb-1"><span class="num">@f.Year</span>@(string.IsNullOrEmpty(f.Genres) ? null : " · " + f.Genres)</p>
+                        <p class="small mb-0">@f.RoleText</p>
+                    </div>
+                    <div class="person-film-side">
+                        @if (f.Score != null)
+                        {
+                            <span class="score-chip score-chip-inline" aria-label="Điểm đánh giá @f.Score trên 5"><i class="bi bi-star-fill" aria-hidden="true"></i>@f.Score</span>
+                        }
+                        @if (f.OnSale)
+                        {
+                            <a class="btn btn-primary btn-sm" href="/movies/@f.MovieId#lich-chieu"><i class="bi bi-ticket-perforated" aria-hidden="true"></i>Đặt vé</a>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</section>
+@section Scripts {
+    <script src="~/js/pages/people.js" asp-append-version="true"></script>
+}

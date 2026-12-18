@@ -1,0 +1,105 @@
+@model PersonFormVm
+@* A25. Form nghệ sĩ theo mẫu A3 (SPEC 3.23-13, 3.23-14): tên thường dùng, tên thật, ngày sinh, quê quán, giới tính, khu vực, tiểu sử (tối đa 4000 ký tự), hoạt động;
+   vùng kéo thả ảnh chân dung tỉ lệ 1:1 tải qua FileController (Upload, Delete); thanh nút dính chân form; cảnh báo khi rời trang mà chưa lưu. *@
+@{
+    Layout = "_LayoutAdmin";
+    var isNew = Model.Id == null;
+    var title = isNew ? "Thêm nghệ sĩ" : "Sửa nghệ sĩ";
+    ViewData["Title"] = title;
+    ViewData["Crumbs"] = new List<Crumb> { new("Phim và lịch chiếu"), new("Nghệ sĩ", "/admin/people"), new(isNew ? "Thêm nghệ sĩ" : Model.Name) };
+}
+<div class="form-card">
+    <partial name="_PageHeader" model="@(new PageHeaderVm { Title = title, Description = "Các ô có dấu * là bắt buộc. Đường dẫn trang nghệ sĩ sinh từ tên bỏ dấu.", Crumbs = new() { new("Nghệ sĩ", "/admin/people"), new(isNew ? "Thêm nghệ sĩ" : Model.Name) } })" />
+    <form asp-antiforgery="true" method="post" action="@(isNew ? "/admin/people/create" : $"/admin/people/{Model.Id}/edit")" class="card-ui" id="person-form" novalidate data-dirty-guard>
+        <partial name="~/Views/Login/_FormErrors.cshtml" />
+        <div class="form-grid cols-2 card-section">
+            <section aria-labelledby="sec-info">
+                <h2 class="card-section-title" id="sec-info">Thông tin nghệ sĩ</h2>
+                <p class="card-section-desc">Hiện ở trang Nghệ sĩ và mục "Diễn viên và đoàn làm phim" của trang phim.</p>
+                <div class="mb-3">
+                    <label asp-for="Name" class="form-label">Tên thường dùng <span class="req" aria-hidden="true">*</span></label>
+                    <input asp-for="Name" class="form-control" maxlength="@PersonRules.NameMaxLength" placeholder="Ví dụ: Kha Ngọc Diệp" />
+                    <span asp-validation-for="Name"></span>
+                    @if (Model.Slug != null)
+                    {
+                        <div class="form-text">Trang khách: <a href="/people/@Model.Slug" target="_blank" rel="noopener">/people/@Model.Slug</a></div>
+                    }
+                </div>
+                <div class="mb-3">
+                    <label asp-for="RealName" class="form-label">Tên thật</label>
+                    <input asp-for="RealName" class="form-control" maxlength="@PersonRules.RealNameMaxLength" />
+                    <span asp-validation-for="RealName"></span>
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6">
+                        <label asp-for="BirthDate" class="form-label">Ngày sinh</label>
+                        <div class="date-field"><input asp-for="BirthDate" type="date" class="form-control" /><span class="date-display" aria-hidden="true"></span></div>
+                        <span asp-validation-for="BirthDate"></span>
+                    </div>
+                    <div class="col-sm-6">
+                        <label asp-for="Gender" class="form-label">Giới tính</label>
+                        <select asp-for="Gender" class="form-select">
+                            <option value="">Không ghi</option>
+                            @foreach (var g in PersonGender.All)
+                            {
+                                <option value="@g" selected="@(g == Model.Gender)">@PersonGender.Display(g)</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Gender"></span>
+                    </div>
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6">
+                        <label asp-for="Hometown" class="form-label">Quê quán</label>
+                        <input asp-for="Hometown" class="form-control" maxlength="@PersonRules.HometownMaxLength" placeholder="Ví dụ: Huế" />
+                        <span asp-validation-for="Hometown"></span>
+                    </div>
+                    <div class="col-sm-6">
+                        <label asp-for="Region" class="form-label">Khu vực <span class="req" aria-hidden="true">*</span></label>
+                        <select asp-for="Region" class="form-select">
+                            @foreach (var r in PersonRegion.All)
+                            {
+                                <option value="@r" selected="@(r == Model.Region)">@PersonRegion.Display(r)</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Region"></span>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label asp-for="Bio" class="form-label">Tiểu sử</label>
+                    <textarea asp-for="Bio" class="form-control" rows="6" maxlength="@PersonRules.BioMaxLength" data-char-count="bio-count"></textarea>
+                    <div class="form-text"><span id="bio-count" class="num">@(Model.Bio?.Length ?? 0)</span>/@PersonRules.BioMaxLength ký tự</div>
+                    <span asp-validation-for="Bio"></span>
+                </div>
+                <label class="form-check form-switch active-switch">
+                    <input asp-for="Active" class="form-check-input" type="checkbox" role="switch" />
+                    <span>Đang hoạt động</span>
+                </label>
+            </section>
+            <section aria-labelledby="sec-photo">
+                <h2 class="card-section-title" id="sec-photo">Ảnh chân dung</h2>
+                <p class="card-section-desc">Ảnh vuông 1:1, dạng JPG, PNG, GIF hoặc WEBP, tối đa 5MB.</p>
+                <input type="hidden" asp-for="PhotoUrl" id="person-photo" />
+                <div class="dropzone" id="person-dropzone" data-dropzone data-target="person-photo" data-subject="nghệ sĩ" data-upload-url="/File/Upload" data-delete-url="/File/Delete"
+                     role="button" tabindex="0" aria-label="Kéo thả ảnh vào đây hoặc bấm để chọn ảnh chân dung">
+                    <img alt="Ảnh xem trước của nghệ sĩ" hidden onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" />
+                    <div class="dz-hint"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i><span>Kéo thả ảnh vào đây<br />hoặc bấm để chọn</span></div>
+                </div>
+                <input type="file" accept=".jpg,.jpeg,.png,.gif,.webp,image/jpeg,image/png,image/gif,image/webp" hidden aria-hidden="true" tabindex="-1" />
+                <div class="dropzone-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" data-dropzone-pick="person-dropzone"><i class="bi bi-image" aria-hidden="true"></i>Chọn ảnh</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-dropzone-remove="person-dropzone"><i class="bi bi-trash" aria-hidden="true"></i>Xóa ảnh</button>
+                </div>
+                <span asp-validation-for="PhotoUrl"></span>
+                <div class="form-text" data-dropzone-why="person-dropzone"></div>
+            </section>
+        </div>
+        <div class="form-actions-sticky">
+            <a class="btn btn-ghost" href="/admin/people">Hủy</a>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check2" aria-hidden="true"></i>Lưu</button>
+        </div>
+    </form>
+</div>
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

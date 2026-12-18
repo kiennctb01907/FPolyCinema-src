@@ -1,0 +1,55 @@
+@model SwapOfferVm
+@* Một yêu cầu gửi tới mình hoặc ca đăng cho người nhận (UI P11-02): ca nhận về, ca nhường lại (đổi chéo), lý do, hạn trả lời,
+   kết quả kiểm sẵn (lý do chặn, hoặc lý do cần đồng ý làm thêm kèm ô tích); nút Đồng ý hoặc Nhận ca và nút Từ chối. *@
+@{
+    var c = Model.Item;
+    var r = c.Row.Request;
+    var blocked = c.Blocks.Count > 0;
+    string ShiftText(DateTime start, DateTime end) => $"{Fmt.WeekdayDate(start)} {Fmt.Time(start)}–{Fmt.Time(end)}";
+}
+<article class="swap-offer" aria-label="Yêu cầu của @c.Row.RequesterName">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+        <div>
+            <span class="cell-main">@c.Row.RequesterName</span>
+            <partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.ShiftSwapKinds, r.Kind))" />
+        </div>
+        <span class="small text-muted num">Hạn trả lời @Fmt.DateTime(r.ExpiresAt)</span>
+    </div>
+    <ul class="small mb-2 ps-3">
+        <li>Bạn nhận ca <span class="num fw-semibold">@ShiftText(r.ShiftStartAt, r.ShiftEndAt)</span> · @c.Row.Position</li>
+        @if (r.Kind == ShiftSwapKind.Swap)
+        {
+            <li>Bạn nhường lại ca <span class="num fw-semibold">@ShiftText(r.TargetShiftStartAt!.Value, r.TargetShiftEndAt!.Value)</span> · @c.Row.TargetPosition</li>
+        }
+    </ul>
+    @if (!string.IsNullOrEmpty(r.Reason)) { <p class="small mb-2"><span class="text-muted">Lý do:</span> @r.Reason</p> }
+    @if (blocked)
+    {
+        <div class="alert-ui tone-danger mb-2"><i class="bi bi-x-octagon" aria-hidden="true"></i><div><strong>Chưa @(Model.IsOpen ? "nhận" : "đồng ý") được:</strong>
+            <ul class="mb-0 ps-3">@foreach (var b in c.Blocks) { <li>@b</li> }</ul></div></div>
+    }
+    <form asp-antiforgery="true" method="post" action="/pos/shift-swaps/@r.Id/accept" data-api-form novalidate>
+        <div class="alert-ui tone-danger" role="alert" data-form-reasons hidden><i class="bi bi-x-octagon" aria-hidden="true"></i><ul class="mb-0 ps-3"></ul></div>
+        @if (!blocked && c.Overtime.Count > 0)
+        {
+            <div class="alert-ui tone-warning mb-2"><i class="bi bi-clock-history" aria-hidden="true"></i><div>Nhận ca này là làm thêm, cần bạn đồng ý (BLLĐ Điều 107):
+                <ul class="mb-0 ps-3">@foreach (var o in c.Overtime) { <li>@o</li> }</ul></div></div>
+            <label class="form-check mb-1">
+                <input class="form-check-input" type="checkbox" name="overtimeConsent" value="true" />
+                <span>Tôi đồng ý làm thêm</span>
+            </label>
+            <div class="field-validation-valid small mb-2" data-valmsg-for="overtimeConsent"></div>
+        }
+        <div class="d-flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-primary btn-sm" disabled="@blocked"><i class="bi bi-check2" aria-hidden="true"></i>@(Model.IsOpen ? "Nhận ca" : "Đồng ý")</button>
+            @if (!Model.IsOpen)
+            {
+                <button type="submit" class="btn btn-ghost btn-sm" form="swap-decline-@r.Id"><i class="bi bi-x-lg" aria-hidden="true"></i>Từ chối</button>
+            }
+        </div>
+    </form>
+    @if (!Model.IsOpen)
+    {
+        <form asp-antiforgery="true" id="swap-decline-@r.Id" method="post" action="/pos/shift-swaps/@r.Id/decline" data-api-form></form>
+    }
+</article>

@@ -1,0 +1,60 @@
+@model CustomerListVm
+@using FPolyCinema.Web.Domain.Rules
+@* Bảng khách hàng (UI A12-01): email và số điện thoại đã che (PersonalDataMask), hạng, điểm, ví, trạng thái. *@
+@if (Model.Result.Total == 0)
+{
+    if (Model.HasFilter)
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-search", Title = "Không có khách hàng nào phù hợp", Text = "Thử đổi từ khóa hoặc bỏ bớt bộ lọc.", ActionLabel = "Xóa bộ lọc", ActionUrl = "/admin/customers", ActionIcon = "bi-funnel" })" />
+    }
+    else
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-person-vcard", Title = "Chưa có khách hàng nào", Text = "Khách đăng ký thành viên trên web sẽ hiện ở đây." })" />
+    }
+}
+else
+{
+    <div class="table-wrap">
+        <table class="data-table">
+            <caption class="visually-hidden">Danh sách khách hàng thành viên</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Khách hàng</th>
+                    <th scope="col">Mã thành viên</th>
+                    <th scope="col" class="col-opt">Số điện thoại</th>
+                    <th scope="col">Hạng</th>
+                    <th scope="col" class="num">Điểm</th>
+                    <th scope="col" class="num col-opt">Ví</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col" class="col-actions">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var u in Model.Result.Items)
+                {
+                    <tr>
+                        <td class="cell-title">
+                            <div class="d-flex align-items-center gap-3">
+                                <span class="avatar" aria-hidden="true">@Fmt.Initials(u.FullName)</span>
+                                <div>
+                                    <a class="cell-main" href="/admin/customers/@u.Id">@u.FullName</a>
+                                    <div class="cell-sub">@PersonalDataMask.Email(u.Email)</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="num" data-label="Mã thành viên">@(u.MemberCode ?? "–")</td>
+                        <td class="num col-opt" data-label="Số điện thoại">@PersonalDataMask.Phone(u.Phone)</td>
+                        <td data-label="Hạng"><partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.Tier, u.Tier))" /></td>
+                        <td class="num" data-label="Điểm">@Fmt.Number(u.LoyaltyPoints)</td>
+                        <td class="num money col-opt" data-label="Ví">@Fmt.Money(u.WalletBalance)</td>
+                        <td data-label="Trạng thái"><span class="status-badge tone-@(u.Active ? "success" : "danger")">@(u.Active ? "Đang hoạt động" : "Đã khóa")</span></td>
+                        <td class="col-actions">
+                            <a class="btn btn-ghost btn-icon btn-sm" href="/admin/customers/@u.Id" aria-label="Xem hồ sơ @u.FullName" data-bs-toggle="tooltip" title="Xem hồ sơ"><i class="bi bi-eye" aria-hidden="true"></i></a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Pagination" model="@(new PaginationVm { Page = Model.Result.Page, PageCount = Model.Result.PageCount, Label = Model.Result.Label, UrlFor = p => QueryUrl.With(Context.Request, "page", p == 1 ? null : p.ToString()) })" />
+}

@@ -1,0 +1,154 @@
+@model EmploymentDetailVm
+@* Hồ sơ một nhân viên /admin/employment/{userId} (UI A20-02, SPEC 3.18-01..03): các bản theo ngày hiệu lực; bản tương lai xóa được;
+   form "Thêm bản mới" điền sẵn từ bản đang áp dụng, đối chiếu lương tối thiểu vùng. Không tự lập hồ sơ cho chính mình. *@
+@{
+    Layout = "_LayoutAdmin";
+    var d = Model.Data;
+    var u = d.User;
+    ViewData["Title"] = "Hồ sơ lao động · " + u.FullName;
+    var header = new PageHeaderVm
+    {
+        Title = u.FullName, Description = $"{StatusDisplay.RoleLabel(u.Role)} · {d.CinemaName ?? "Toàn chuỗi"} · vùng lương {d.Region}",
+        Crumbs = new() { new("Nhân sự"), new("Hồ sơ lao động", "/admin/employment" + (u.CinemaId is int cid ? $"?cinemaId={cid}" : null)), new(u.FullName) },
+        Actions = @<text><a class="btn btn-secondary" href="/admin/users/@u.Id"><i class="bi bi-person" aria-hidden="true"></i>Thông tin nhân viên</a></text>,
+    };
+    var f = d.Current ?? d.Versions.LastOrDefault();
+    string Iso(DateTime? x) => x?.ToString("yyyy-MM-dd") ?? string.Empty;
+}
+<partial name="_PageHeader" model="header" />
+@foreach (var a in d.Alerts)
+{
+    <div class="alert-ui tone-warning mb-3" role="status"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>@a.</div>
+}
+<div class="row g-4">
+    <div class="col-12">
+        <section class="card-ui card-ui-body" aria-labelledby="ed-versions">
+            <h2 class="card-ui-title" id="ed-versions">Các bản hồ sơ</h2>
+            @if (d.Versions.Count == 0)
+            {
+                <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-file-earmark-person", Title = "Chưa có hồ sơ lao động", Text = "Lập bản đầu tiên ở form bên cạnh. Chưa có hồ sơ thì vẫn xếp ca được nhưng chưa có phép năm." })" />
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <caption class="visually-hidden">Các bản hồ sơ theo ngày hiệu lực</caption>
+                        <thead><tr><th scope="col">Hiệu lực từ</th><th scope="col">Hợp đồng</th><th scope="col" class="num">Đơn giá</th><th scope="col">Giờ, nghỉ tuần</th><th scope="col">Ghi chú</th><th scope="col"><span class="visually-hidden">Thao tác</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var v in d.Versions.OrderByDescending(v => v.EffectiveDate))
+                            {
+                                <tr>
+                                    <th scope="row" class="num">@Fmt.Date(v.EffectiveDate)
+                                        @if (d.Current?.Id == v.Id) { <span class="status-badge tone-success ms-1">Đang áp dụng</span> }
+                                        else if (v.EffectiveDate.Date > d.Today) { <span class="status-badge tone-info ms-1">Sắp áp dụng</span> }</th>
+                                    <td>@StatusDisplay.Of(StatusDisplay.ContractTypes, v.ContractType).Label
+                                        <span class="d-block cell-sub num">@Fmt.Date(v.StartDate) – @(v.EndDate == null ? "không thời hạn" : Fmt.Date(v.EndDate))</span></td>
+                                    <td class="num">@EmploymentService.WageText(v)<span class="d-block cell-sub">@(v.PartTimeWork ? "Không trọn thời gian" : "Toàn thời gian")</span></td>
+                                    <td><span class="num">@Fmt.Decimal(v.NormalDailyHours) giờ/ngày</span><span class="d-block cell-sub">Nghỉ: @EmploymentRules.RestDayLabel(v.WeeklyRestDay)</span>
+                                        <span class="d-block cell-sub">Người phụ thuộc: @v.Dependents@(v.TaxCommitment ? " · có cam kết thu nhập" : "")</span></td>
+                                    <td>@(v.Note ?? "–")</td>
+                                    <td class="text-end">
+                                        @if (v.EffectiveDate.Date > d.Today && !Model.IsSelf)
+                                        {
+                                            <button type="button" class="btn btn-ghost btn-sm" data-confirm-post="/admin/employment/versions/@v.Id/delete" data-confirm-title="Xóa bản hồ sơ?"
+                                                    data-confirm-text="Bản hiệu lực từ @Fmt.Date(v.EffectiveDate) chưa áp dụng nên xóa được." data-confirm-ok="Xóa bản"><i class="bi bi-trash3" aria-hidden="true"></i>Xóa</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <p class="small text-muted mt-3 mb-0">Bản áp dụng cho một ngày là bản có ngày hiệu lực lớn nhất không sau ngày đó. Bản đã áp dụng không sửa, không xóa; muốn đổi thì thêm bản mới.</p>
+            }
+        </section>
+    </div>
+    <div class="col-12">
+        <section class="card-ui card-ui-body" aria-labelledby="ed-new">
+            <h2 class="card-ui-title" id="ed-new">@(d.Versions.Count == 0 ? "Lập hồ sơ" : "Thêm bản mới")</h2>
+            @if (Model.IsSelf)
+            {
+                <p class="text-muted mb-0">Bạn không tự lập hồ sơ lao động cho chính mình; quản lý toàn chuỗi làm việc này.</p>
+            }
+            else
+            {
+                <form asp-antiforgery="true" method="post" action="/admin/employment/@u.Id" data-api-form autocomplete="off" novalidate>
+                    <div class="form-grid cols-2">
+                        <div class="span-2">
+                            <label class="form-label" for="ec-type">Loại hợp đồng <span class="req" aria-hidden="true">*</span></label>
+                            <select id="ec-type" name="contractType" class="form-select">
+                                @foreach (var t in ContractType.All) { <option value="@t" selected="@(t == (f?.ContractType ?? ContractType.FixedTerm))">@StatusDisplay.Of(StatusDisplay.ContractTypes, t).Label</option> }
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label" for="ec-start">Ngày vào làm <span class="req" aria-hidden="true">*</span></label>
+                            <div class="date-field"><input id="ec-start" type="date" name="startDate" class="form-control" value="@Iso(f?.StartDate ?? d.Today)" /><span class="date-display" aria-hidden="true"></span></div>
+                        </div>
+                        <div>
+                            <label class="form-label" for="ec-end">Ngày hết hạn</label>
+                            <div class="date-field"><input id="ec-end" type="date" name="endDate" class="form-control" value="@Iso(f?.EndDate)" aria-describedby="ec-end-help" /><span class="date-display" aria-hidden="true"></span></div>
+                            <div class="form-text" id="ec-end-help">Bỏ trống với hợp đồng không xác định thời hạn.</div>
+                        </div>
+                        <div class="span-2">
+                            <label class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" role="switch" name="partTime" value="true" checked="@(f?.PartTimeWork == true)" />
+                                <span>Làm không trọn thời gian (lương theo giờ)</span>
+                            </label>
+                        </div>
+                        <div>
+                            <label class="form-label" for="ec-wage">Hình thức lương <span class="req" aria-hidden="true">*</span></label>
+                            <select id="ec-wage" name="wageType" class="form-select">
+                                @foreach (var t in WageType.All) { <option value="@t" selected="@(t == (f?.WageType ?? WageType.Hourly))">@StatusDisplay.Of(StatusDisplay.WageTypes, t).Label</option> }
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label" for="ec-rate">Đơn giá <span class="req" aria-hidden="true">*</span></label>
+                            <div class="input-money"><input id="ec-rate" class="form-control" inputmode="numeric" autocomplete="off" data-money="ec-rate-raw" aria-describedby="ec-rate-help" value="@(f == null ? null : Fmt.Number(f.BaseRate))" /></div>
+                            <input type="hidden" id="ec-rate-raw" name="baseRate" value="@f?.BaseRate" />
+                            <div class="form-text" id="ec-rate-help">
+                                @if (d.Minimum == null) { <text>Chưa có mức lương tối thiểu của vùng @d.Region.</text> }
+                                else { <text>Tối thiểu vùng @d.Region từ @Fmt.Date(d.Minimum.EffectiveFrom): @Fmt.Money(d.Minimum.Hourly)/giờ, @Fmt.Money(d.Minimum.Monthly)/tháng.</text> }
+                            </div>
+                        </div>
+                        <div>
+                            <label class="form-label" for="ec-hours">Giờ làm bình thường mỗi ngày <span class="req" aria-hidden="true">*</span></label>
+                            <input id="ec-hours" name="normalDailyHours" type="number" min="1" max="8" step="0.5" class="form-control" value="@((f?.NormalDailyHours ?? 8m).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="ec-rest">Ngày nghỉ hằng tuần</label>
+                            <select id="ec-rest" name="weeklyRestDay" class="form-select">
+                                <option value="" selected="@(f != null && f.WeeklyRestDay == null)">Không cố định</option>
+                                @for (int i = 1; i <= 7; i++) { <option value="@i" selected="@(f?.WeeklyRestDay == i || (f == null && i == 7))">@EmploymentRules.RestDayLabel(i)</option> }
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label" for="ec-eff">Ngày hiệu lực <span class="req" aria-hidden="true">*</span></label>
+                            <div class="date-field"><input id="ec-eff" type="date" name="effectiveFrom" class="form-control" value="@Iso(d.Today)" /><span class="date-display" aria-hidden="true"></span></div>
+                        </div>
+                        <div>
+                            <label class="form-label" for="ec-dep">Số người phụ thuộc</label>
+                            <input id="ec-dep" name="dependents" type="number" min="0" max="10" step="1" inputmode="numeric" class="form-control" value="@(f?.Dependents ?? 0)" aria-describedby="ec-dep-help" />
+                            <div class="form-text" id="ec-dep-help">Người đã đăng ký giảm trừ gia cảnh, dùng tính thuế tạm khấu trừ.</div>
+                        </div>
+                        <div class="align-self-end">
+                            <label class="form-check">
+                                <input class="form-check-input" type="checkbox" name="taxCommitment" value="true" data-tax-commitment checked="@(f?.TaxCommitment == true)" aria-describedby="ec-tc-help" />
+                                <span>Có cam kết thu nhập chưa đến mức chịu thuế</span>
+                            </label>
+                            <div class="form-text" id="ec-tc-help">Chỉ dùng cho hợp đồng dưới 3 tháng hoặc thử việc (mẫu 08/CK-TNCN).</div>
+                        </div>
+                        <div class="span-2">
+                            <label class="form-label" for="ec-note">Ghi chú</label>
+                            <textarea id="ec-note" name="note" class="form-control" rows="2" maxlength="300" placeholder="Ví dụ: tăng lương theo mức tối thiểu mới"></textarea>
+                        </div>
+                    </div>
+                    <p class="small text-muted mt-3">Thử việc tối đa 60 ngày (BLLĐ Điều 25); hợp đồng dưới 3 tháng kết thúc trước 3 tháng kể từ ngày vào làm. Ngày hiệu lực không trước hôm nay, trừ bản đầu tiên.</p>
+                    <button type="submit" class="btn btn-primary w-100"><i class="bi bi-check2" aria-hidden="true"></i>Lưu bản hồ sơ</button>
+                </form>
+            }
+        </section>
+    </div>
+</div>
+@section Scripts {
+    <script src="~/js/pages/staff.js" asp-append-version="true"></script>
+}

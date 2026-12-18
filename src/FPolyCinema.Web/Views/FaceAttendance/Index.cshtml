@@ -1,0 +1,382 @@
+@model FaceManageVm
+@* Chấm công khuôn mặt của rạp /ops/face-attendance (UI A23, SPEC 3.20-08, 3.20-11..14): lượt chờ duyệt, máy chấm công, nhân viên và trạng thái đăng ký,
+   điện thoại chấm công (UI A23-04), các lần thử 7 ngày. Quản lý ca xem và duyệt lượt; quản lý rạp thêm đăng ký, thu hồi máy, xóa mẫu. Ảnh chỉ mở bằng nút, mỗi lần mở ghi nhật ký. *@
+@{
+    Layout = "_LayoutAdmin";
+    ViewData["Title"] = "Chấm công khuôn mặt";
+    var d = Model.Data;
+    string Name(int id) => d.UserNames.GetValueOrDefault(id, "–");
+    string Pct(decimal? v) => v is decimal x ? FaceRules.Pct(x) : "–";
+    bool thisIsHere = d.ThisBrowser != null && d.ThisBrowser.CinemaId == Model.Cinema.Id;
+}
+<partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Chấm công khuôn mặt", Description = Model.Cinema.Name, Crumbs = new() { new("Nhân sự"), new("Chấm công khuôn mặt") } })" />
+@if (Model.Cinemas.Count > 1)
+{
+    <form class="filter-bar" method="get" action="/ops/face-attendance">
+        <label class="visually-hidden" for="fa-cinema">Rạp</label>
+        <select id="fa-cinema" name="cinemaId" class="form-select">
+            @foreach (var c in Model.Cinemas) { <option value="@c.Id" selected="@(c.Id == Model.Cinema.Id)">@c.Name</option> }
+        </select>
+        <button type="submit" class="btn btn-secondary">Xem</button>
+    </form>
+}
+
+<section class="card-ui card-ui-body mb-4" aria-labelledby="fa-pending">
+    <h2 class="card-ui-title" id="fa-pending">Chờ duyệt <span class="text-muted num">(@d.Pending.Count)</span></h2>
+    @if (d.Pending.Count == 0)
+    {
+        <p class="text-muted mb-0">Không có lượt nào chờ duyệt. Khi nhân viên thử @Model.Rules.FaceMaxAttempts lần không khớp, máy chấm công cho gửi lượt chờ duyệt kèm ảnh.</p>
+    }
+    else
+    {
+        <p class="small text-muted">Lượt chờ duyệt chưa tính là đang làm. Duyệt chiều vào thì ghi giờ vào bằng giờ gửi; duyệt chiều ra thì ghi giờ ra bằng giờ gửi. Bạn xem ảnh lúc gửi cạnh ảnh đối chiếu trước khi quyết định.</p>
+        <div class="table-wrap">
+            <table class="data-table">
+                <caption class="visually-hidden">Lượt chấm công khuôn mặt chờ duyệt</caption>
+                <thead>
+                    <tr><th scope="col">Nhân viên</th><th scope="col">Chiều</th><th scope="col">Giờ gửi</th><th scope="col">Các lần thử trước đó</th><th scope="col">Ảnh</th><th scope="col"><span class="visually-hidden">Thao tác</span></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in d.Pending)
+                    {
+                        var x = p.View.Punch;
+                        bool self = x.UserId == Model.SelfId;
+                        <tr>
+                            <th scope="row"><span class="cell-main">@p.UserName</span><span class="d-block cell-sub"><partial name="_PunchDevice" model="@(new PunchDeviceVm(x, d.KioskNames.GetValueOrDefault(x.KioskId, "–"), d.PhoneIds.Contains(x.KioskId)))" /></span></th>
+                            <td><partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.FacePunchDirections, x.Direction))" /></td>
+                            <td class="num">@Fmt.DateTime(x.AttemptAt)</td>
+                            <td>
+                                @if (p.Attempts.Count == 0) { <span class="text-muted">Không có</span> }
+                                else
+                                {
+                                    <ul class="mb-0 ps-3 small">
+                                        @foreach (var a in p.Attempts) { <li class="num">@Fmt.Time(a.Punch.AttemptAt) · @StatusDisplay.Of(StatusDisplay.FacePunchResults, a.Punch.Result).Label · độ giống @Pct(a.Punch.Score)</li> }
+                                    </ul>
+                                }
+                            </td>
+                            <td>
+                                <button type="button" class="btn btn-ghost btn-sm" data-face-photos data-title="@p.UserName · @Fmt.DateTime(x.AttemptAt)"
+                                        data-punch="@(p.View.HasPhoto ? $"/ops/face-attendance/punches/{x.Id}/photo" : null)"
+                                        data-reference="@(p.HasReference ? $"/ops/face-attendance/enrollments/{x.UserId}/photo" : null)"><i class="bi bi-images" aria-hidden="true"></i>Xem ảnh</button>
+                            </td>
+                            <td class="col-actions">
+                                @if (self)
+                                {
+                                    <span class="small text-muted">Lượt của bạn, nhờ quản lý khác duyệt</span>
+                                }
+                                else
+                                {
+                                    <form asp-antiforgery="true" class="d-inline" method="post" action="/ops/face-attendance/punches/@x.Id/approve" data-api-form>
+                                        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check-lg" aria-hidden="true"></i>Duyệt</button>
+                                    </form>
+                                    <button type="button" class="btn btn-ghost btn-sm" data-face-note="/ops/face-attendance/punches/@x.Id/reject" data-note-name="note"
+                                            data-note-title="Từ chối lượt của @p.UserName" data-note-text="@StatusDisplay.Of(StatusDisplay.FacePunchDirections, x.Direction).Label lúc @Fmt.DateTime(x.AttemptAt). Nhân viên báo quản lý thêm lượt chấm công nếu đúng là có đi làm."
+                                            data-note-submit="Từ chối"><i class="bi bi-x-lg" aria-hidden="true"></i>Từ chối</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<div class="row g-4 mb-4">
+    <div class="col-12 col-xl-6">
+        <section class="card-ui card-ui-body h-100" aria-labelledby="fa-kiosks">
+            <h2 class="card-ui-title" id="fa-kiosks">Máy chấm công</h2>
+            <p class="small @(thisIsHere ? "text-success-fg" : "text-muted")">
+                @if (d.ThisBrowser == null) { <text>Trình duyệt này chưa phải máy chấm công.</text> }
+                else if (thisIsHere) { <text>Trình duyệt này là máy "@d.ThisBrowser.Name" của rạp. <a href="/kiosk/attendance">Mở màn hình chấm công</a></text> }
+                else { <text>Trình duyệt này là máy chấm công của rạp khác.</text> }
+            </p>
+            @if (d.Kiosks.Count == 0)
+            {
+                <p class="text-muted">Rạp chưa có máy chấm công nào.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <caption class="visually-hidden">Máy chấm công của rạp</caption>
+                        <thead><tr><th scope="col">Tên máy</th><th scope="col">Đăng ký</th><th scope="col">Dùng gần nhất</th><th scope="col">Trạng thái</th>@if (Model.CanManage) { <th scope="col"><span class="visually-hidden">Thao tác</span></th> }</tr></thead>
+                        <tbody>
+                            @foreach (var k in d.Kiosks)
+                            {
+                                <tr>
+                                    <th scope="row">@k.Name@if (d.ThisBrowser?.Id == k.Id) { <span class="d-block cell-sub">Trình duyệt này</span> }</th>
+                                    <td><span class="num">@Fmt.Date(k.CreatedAt)</span><span class="d-block cell-sub">@Name(k.CreatedBy)</span></td>
+                                    <td class="num">@(k.LastSeenAt is DateTime seen ? Fmt.DateTime(seen) : "–")</td>
+                                    <td>
+                                        @if (k.RevokedAt == null) { <span class="status-badge tone-success">Đang dùng</span> }
+                                        else { <span class="status-badge tone-neutral">Đã thu hồi</span><span class="d-block cell-sub num">@Fmt.DateTime(k.RevokedAt.Value)</span> }
+                                    </td>
+                                    @if (Model.CanManage)
+                                    {
+                                        <td class="col-actions">
+                                            @if (k.RevokedAt == null)
+                                            {
+                                                <button type="button" class="btn btn-ghost btn-sm" data-face-confirm="/ops/face-attendance/kiosks/@k.Id/revoke" data-confirm-title="Thu hồi máy &quot;@k.Name&quot;?"
+                                                        data-confirm-text="Máy này không chấm công và đăng ký khuôn mặt được nữa. Muốn dùng lại phải đăng ký lại trình duyệt." data-confirm-ok="Thu hồi"><i class="bi bi-slash-circle" aria-hidden="true"></i>Thu hồi</button>
+                                            }
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            @if (Model.CanManage)
+            {
+                <form asp-antiforgery="true" class="mt-3" method="post" action="/ops/face-attendance/kiosks" data-api-form autocomplete="off" novalidate>
+                    <input type="hidden" name="cinemaId" value="@Model.Cinema.Id" />
+                    <label class="form-label" for="fa-kiosk-name">Đăng ký trình duyệt này làm máy chấm công</label>
+                    <div class="d-flex gap-2">
+                        <input id="fa-kiosk-name" name="name" class="form-control" maxlength="@FaceRules.MaxKioskName" placeholder="Ví dụ: Máy tính bảng phòng nhân viên" />
+                        <button type="submit" class="btn btn-primary text-nowrap"><i class="bi bi-tablet" aria-hidden="true"></i>Đăng ký</button>
+                    </div>
+                    <p class="small text-muted mt-2 mb-0">Mở trang này trên đúng thiết bị sẽ đặt ở rạp. Trình duyệt nhận mã thiết bị riêng; xóa dữ liệu trình duyệt thì phải đăng ký lại.</p>
+                </form>
+            }
+        </section>
+    </div>
+    <div class="col-12 col-xl-6">
+        <section class="card-ui card-ui-body h-100" aria-labelledby="fa-staff">
+            <h2 class="card-ui-title" id="fa-staff">Nhân viên</h2>
+            <p class="small text-muted">
+                Đăng ký khuôn mặt làm trên máy chấm công: quản lý ca hoặc quản lý rạp đứng cùng nhân viên, nhân viên tự đọc và đồng ý.
+                @if (thisIsHere) { <a href="/kiosk/attendance/enroll">Mở trang đăng ký khuôn mặt</a> }
+            </p>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <caption class="visually-hidden">Trạng thái đăng ký khuôn mặt của nhân viên</caption>
+                    <thead><tr><th scope="col">Nhân viên</th><th scope="col">Khuôn mặt</th>@if (Model.CanManage) { <th scope="col"><span class="visually-hidden">Thao tác</span></th> }</tr></thead>
+                    <tbody>
+                        @foreach (var s in d.Staff)
+                        {
+                            <tr>
+                                <th scope="row"><span class="cell-main">@s.User.FullName</span><span class="d-block cell-sub">@StatusDisplay.RoleLabel(s.User.Role)</span></th>
+                                <td>
+                                    @if (s.Enrollment == null) { <span class="text-muted">Chưa đăng ký · tự bấm trên tài khoản</span> }
+                                    else
+                                    {
+                                        <span class="status-badge tone-info">Đã đăng ký</span>
+                                        <span class="d-block cell-sub">@Fmt.Date(s.Enrollment.ConsentedAt) · chứng kiến @s.WitnessName · đồng ý bản @s.Enrollment.ConsentVersion</span>
+                                    }
+                                </td>
+                                @if (Model.CanManage)
+                                {
+                                    <td class="col-actions">
+                                        @if (s.Enrollment != null)
+                                        {
+                                            <button type="button" class="btn btn-ghost btn-sm" data-face-note="/ops/face-attendance/enrollments/@s.User.Id/delete" data-note-name="reason"
+                                                    data-note-title="Xóa mẫu khuôn mặt của @s.User.FullName" data-note-text="Mẫu và ảnh đối chiếu bị xóa hẳn, không khôi phục được. Nhân viên tự bấm vào ca, ra ca trên tài khoản cho tới khi đăng ký lại."
+                                                    data-note-submit="Xóa mẫu"><i class="bi bi-trash3" aria-hidden="true"></i>Xóa mẫu</button>
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</div>
+
+@{
+    var pm = d.Phones;
+    bool mobileOn = pm.Cinema.MobilePunchEnabled;
+}
+<section class="card-ui card-ui-body mb-4" aria-labelledby="fa-phones">
+    @* Điện thoại chấm công (UI A23-04, SPEC 3.25-01, 3.25-03): quản lý rạp bật, duyệt, thu hồi; quản lý ca chỉ xem *@
+    <h2 class="card-ui-title" id="fa-phones">Điện thoại chấm công</h2>
+    <form asp-antiforgery="true" method="post" action="/ops/face-attendance/mobile-settings" data-api-form data-autosubmit-form>
+        <input type="hidden" name="cinemaId" value="@Model.Cinema.Id" />
+        <label class="form-check form-switch active-switch mb-1">
+            <input class="form-check-input" type="checkbox" role="switch" name="enabled" value="true" checked="@mobileOn" data-autosubmit
+                   disabled="@(!Model.CanManage || (!mobileOn && !pm.Cinema.HasCoordinates))" aria-describedby="fa-phones-hint" />
+            <span>Cho chấm công trên điện thoại</span>
+        </label>
+        <p class="small text-muted mb-3" id="fa-phones-hint">
+            @if (!pm.Cinema.HasCoordinates)
+            {
+                <text>Rạp chưa có tọa độ nên chưa bật được. Nhập tọa độ ở trang Rạp trước.</text>
+            }
+            else
+            {
+                <text>Nhân viên chấm trong bán kính @Model.Rules.MobilePunchRadiusMeters m quanh tọa độ rạp
+                    <span class="num">@pm.Cinema.Latitude?.ToString("0.000000", System.Globalization.CultureInfo.InvariantCulture), @pm.Cinema.Longitude?.ToString("0.000000", System.Globalization.CultureInfo.InvariantCulture)</span>,
+                    sai số vị trí không quá @Model.Rules.MobilePunchMaxAccuracyMeters m. Người đã đăng ký khuôn mặt vẫn phải so khuôn mặt trên điện thoại.</text>
+            }
+            @if (!Model.CanManage) { <text> Quản lý rạp bật, duyệt và thu hồi điện thoại.</text> }
+        </p>
+        <div class="alert-ui tone-danger" role="alert" data-form-reasons hidden><i class="bi bi-x-octagon" aria-hidden="true"></i><ul class="mb-0 ps-3"></ul></div>
+    </form>
+    <div class="row g-4">
+        <div class="col-12 col-xl-6">
+            <h3 class="h6">Chờ duyệt</h3>
+            @if (pm.Pending.Count == 0)
+            {
+                <p class="text-muted small mb-0">Không có điện thoại nào chờ duyệt.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <caption class="visually-hidden">Điện thoại chờ duyệt</caption>
+                        <thead><tr><th scope="col">Người</th><th scope="col">Tên máy</th><th scope="col">Lúc đăng ký</th>@if (Model.CanManage) { <th scope="col"><span class="visually-hidden">Thao tác</span></th> }</tr></thead>
+                        <tbody>
+                            @foreach (var k in pm.Pending)
+                            {
+                                bool own = k.OwnerUserId == Model.SelfId;
+                                <tr>
+                                    <th scope="row">@Name(k.OwnerUserId ?? 0)</th>
+                                    <td><i class="bi bi-phone" aria-hidden="true"></i> @k.Name</td>
+                                    <td class="num">@Fmt.DateTime(k.CreatedAt)</td>
+                                    @if (Model.CanManage)
+                                    {
+                                        <td class="col-actions">
+                                            @if (own)
+                                            {
+                                                <span class="small text-muted">Quản lý khác duyệt</span>
+                                            }
+                                            else
+                                            {
+                                                <form asp-antiforgery="true" method="post" action="/ops/face-attendance/phones/@k.Id/approve" data-api-form class="d-inline">
+                                                    <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check2" aria-hidden="true"></i>Duyệt</button>
+                                                </form>
+                                                <button type="button" class="btn btn-ghost btn-sm" data-face-confirm="/ops/face-attendance/phones/@k.Id/revoke" data-confirm-title="Từ chối điện thoại &quot;@k.Name&quot;?"
+                                                        data-confirm-text="@Name(k.OwnerUserId ?? 0) không chấm được trên điện thoại này; muốn dùng thì đăng ký lại." data-confirm-ok="Từ chối"><i class="bi bi-x-lg" aria-hidden="true"></i>Từ chối</button>
+                                            }
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+        <div class="col-12 col-xl-6">
+            <h3 class="h6">Đang dùng</h3>
+            @if (pm.Active.Count == 0)
+            {
+                <p class="text-muted small mb-0">Chưa có điện thoại nào được duyệt.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <caption class="visually-hidden">Điện thoại đang dùng</caption>
+                        <thead><tr><th scope="col">Người</th><th scope="col">Tên máy</th><th scope="col">Người duyệt</th><th scope="col">Dùng gần nhất</th>@if (Model.CanManage) { <th scope="col"><span class="visually-hidden">Thao tác</span></th> }</tr></thead>
+                        <tbody>
+                            @foreach (var k in pm.Active)
+                            {
+                                <tr>
+                                    <th scope="row">@Name(k.OwnerUserId ?? 0)</th>
+                                    <td><i class="bi bi-phone" aria-hidden="true"></i> @k.Name</td>
+                                    <td><span>@Name(k.ApprovedBy ?? 0)</span><span class="d-block cell-sub num">@(k.ApprovedAt is DateTime ap ? Fmt.DateTime(ap) : null)</span></td>
+                                    <td class="num">@(k.LastSeenAt is DateTime seen ? Fmt.DateTime(seen) : "–")</td>
+                                    @if (Model.CanManage)
+                                    {
+                                        <td class="col-actions">
+                                            <button type="button" class="btn btn-ghost btn-sm" data-face-confirm="/ops/face-attendance/phones/@k.Id/revoke" data-confirm-title="Thu hồi điện thoại &quot;@k.Name&quot;?"
+                                                    data-confirm-text="@Name(k.OwnerUserId ?? 0) không chấm công được trên điện thoại này nữa. Muốn dùng lại phải đăng ký lại và chờ duyệt." data-confirm-ok="Thu hồi"><i class="bi bi-slash-circle" aria-hidden="true"></i>Thu hồi</button>
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+<section class="card-ui card-ui-body" aria-labelledby="fa-recent">
+    <h2 class="card-ui-title" id="fa-recent">Các lần thử 7 ngày gần đây</h2>
+    <p class="small text-muted">Ảnh mỗi lần chấm tự xóa sau @Model.Rules.FacePhotoRetentionDays ngày; lần chấm vẫn giữ. Mỗi lần xem ảnh đều được ghi vào nhật ký thao tác.</p>
+    @if (d.Recent.Count == 0)
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-person-bounding-box", Title = "Chưa có lần chấm nào", Text = "Các lần chấm công tại máy trong 7 ngày gần đây sẽ hiện ở đây." })" />
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table">
+                <caption class="visually-hidden">Các lần chấm công khuôn mặt 7 ngày gần đây</caption>
+                <thead>
+                    <tr><th scope="col">Giờ</th><th scope="col">Máy</th><th scope="col">Nhân viên</th><th scope="col">Chiều</th><th scope="col">Kết quả</th>
+                        <th scope="col" class="num">Độ giống</th><th scope="col" class="num">Chống giả mạo</th><th scope="col" class="num">Sự sống</th><th scope="col"><span class="visually-hidden">Ảnh</span></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in d.Recent)
+                    {
+                        var x = r.Punch;
+                        <tr>
+                            <td class="num text-nowrap">@Fmt.DateTime(x.AttemptAt)</td>
+                            <td><partial name="_PunchDevice" model="@(new PunchDeviceVm(x, d.KioskNames.GetValueOrDefault(x.KioskId, "–"), d.PhoneIds.Contains(x.KioskId)))" /></td>
+                            <td>@Name(x.UserId)</td>
+                            <td>@(x.Direction == null ? "–" : StatusDisplay.Of(StatusDisplay.FacePunchDirections, x.Direction).Label)</td>
+                            <td>
+                                <partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.FacePunchResults, x.Result))" />
+                                @if (x.DecidedBy is int by) { <span class="d-block cell-sub">@Name(by)@(x.DecisionNote != null ? ": " + x.DecisionNote : null)</span> }
+                            </td>
+                            <td class="num">@Pct(x.Score)</td>
+                            <td class="num">@Pct(x.AntiSpoof)</td>
+                            <td class="num">@Pct(x.Liveness)</td>
+                            <td class="col-actions">
+                                @if (r.HasPhoto)
+                                {
+                                    <button type="button" class="btn btn-ghost btn-sm" data-face-photos data-title="@Name(x.UserId) · @Fmt.DateTime(x.AttemptAt)"
+                                            data-punch="/ops/face-attendance/punches/@x.Id/photo"><i class="bi bi-image" aria-hidden="true"></i>Xem ảnh</button>
+                                }
+                                else if (x.PhotoPurgedAt != null) { <span class="small text-muted">Ảnh đã xóa</span> }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<div class="modal fade" id="face-note-modal" tabindex="-1" aria-labelledby="face-note-title" aria-modal="true" role="dialog">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-antiforgery="true" class="modal-content" method="post" action="/ops/face-attendance" data-api-form autocomplete="off" novalidate>
+            <div class="modal-header"><h2 class="modal-title" id="face-note-title" data-note-title>Lý do</h2></div>
+            <div class="modal-body">
+                <p data-note-text></p>
+                <label class="form-label" for="fn-note">Lý do <span class="req" aria-hidden="true">*</span></label>
+                <textarea id="fn-note" name="note" class="form-control" rows="3" maxlength="@FaceRules.MaxNote" placeholder="Từ 5 đến 300 ký tự; được ghi vào nhật ký thao tác"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Đóng</button>
+                <button type="submit" class="btn btn-danger" data-note-submit>Xác nhận</button>
+            </div>
+        </form>
+    </div>
+</div>
+<div class="modal fade" id="face-photo-modal" tabindex="-1" aria-labelledby="face-photo-title" aria-modal="true" role="dialog">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header"><h2 class="modal-title" id="face-photo-title" data-photo-title>Ảnh</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
+            <div class="modal-body">
+                <div class="face-photos">
+                    <figure data-photo-punch><img alt="Ảnh lúc chấm công" /><figcaption>Lúc chấm công</figcaption></figure>
+                    <figure data-photo-reference><img alt="Ảnh đối chiếu khi đăng ký" /><figcaption>Ảnh đối chiếu khi đăng ký</figcaption></figure>
+                </div>
+                <p class="small text-muted mt-3 mb-0">Lần xem này đã được ghi vào nhật ký thao tác.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/pages/staff.js" asp-append-version="true"></script>
+    <script src="~/js/pages/face-ops.js" asp-append-version="true"></script>
+}

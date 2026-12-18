@@ -1,0 +1,119 @@
+@model PayrollParametersVm
+@* Tham số lương /admin/payroll-parameters (UI A27, SPEC 3.26-01): theo nhóm bảo hiểm, giảm trừ, thuế; mức đang áp dụng, mức sắp có hiệu lực; thêm mức (quản lý toàn chuỗi). *@
+@{
+    Layout = "_LayoutAdmin";
+    ViewData["Title"] = "Tham số lương";
+    var groups = new (string Title, string[] Keys)[]
+    {
+        ("Bảo hiểm (phần người lao động đóng)", new[] { PayrollParameterKey.SiRate, PayrollParameterKey.HiRate, PayrollParameterKey.UiRate, PayrollParameterKey.BaseSalary, PayrollParameterKey.PartTimeInsuranceMin }),
+        ("Giảm trừ gia cảnh", new[] { PayrollParameterKey.PersonalDeduction, PayrollParameterKey.DependentDeduction }),
+        ("Thuế thu nhập cá nhân", new[] { PayrollParameterKey.PitBrackets, PayrollParameterKey.FlatTaxRate, PayrollParameterKey.FlatTaxThreshold }),
+    };
+    var byKey = Model.Groups.ToDictionary(g => g.Key);
+    string Label(string k) => StatusDisplay.Of(StatusDisplay.PayrollParameterKeys, k).Label;
+}
+@functions {
+    private static string ValueText(string key, string value)
+    {
+        if (PayrollRules.IsRateKey(key)) return $"{value.Replace('.', ',')}%";
+        return long.TryParse(value, out var m) ? Fmt.Money(m) : value;
+    }
+}
+<partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Tham số lương", Description = "Tỷ lệ bảo hiểm, giảm trừ, biểu thuế theo ngày hiệu lực. Tháng dùng mức có ngày hiệu lực lớn nhất không sau ngày cuối tháng.", Crumbs = new() { new("Nhân sự"), new("Bảng lương", "/admin/payroll"), new("Tham số lương") } })" />
+<div class="row g-4">
+    <div class="col-12 @(Model.CanEdit ? "col-xl-8" : "")">
+        @foreach (var g in groups)
+        {
+            <section class="card-ui card-ui-body mb-4" aria-label="@g.Title">
+                <h2 class="card-ui-title">@g.Title</h2>
+                <div class="table-wrap">
+                    <table class="data-table is-compact">
+                        <caption class="visually-hidden">@g.Title</caption>
+                        <thead><tr><th scope="col">Tham số</th><th scope="col">Đang áp dụng</th><th scope="col">Hiệu lực từ</th><th scope="col">Căn cứ</th><th scope="col">Sắp có hiệu lực</th></tr></thead>
+                        <tbody>
+                            @foreach (var k in g.Keys)
+                            {
+                                var p = byKey[k];
+                                <tr>
+                                    <th scope="row">@Label(k)</th>
+                                    <td>
+                                        @if (p.Current == null) { <span class="status-badge tone-danger">Chưa có</span> }
+                                        else if (k == PayrollParameterKey.PitBrackets && PayrollRules.ParseBrackets(p.Current.Value) is { } bs)
+                                        {
+                                            long lower = 0;
+                                            <ol class="param-brackets num">
+                                                @foreach (var b in bs)
+                                                {
+                                                    <li>@(b.UpTo == null ? $"Trên {Fmt.Money(lower)}" : $"{Fmt.Money(lower)} – {Fmt.Money(b.UpTo.Value)}"): @Fmt.Decimal(b.RatePercent)%</li>
+                                                    lower = b.UpTo ?? lower;
+                                                }
+                                            </ol>
+                                        }
+                                        else { <span class="num">@ValueText(k, p.Current.Value)</span> }
+                                    </td>
+                                    <td class="num">@(p.Current == null ? "–" : Fmt.Date(p.Current.EffectiveDate))</td>
+                                    <td>@(p.Current?.Note ?? "–")</td>
+                                    <td>
+                                        @if (p.Upcoming.Count == 0) { <span class="text-muted">–</span> }
+                                        @foreach (var u in p.Upcoming)
+                                        {
+                                            <div class="d-flex align-items-center gap-2">
+                                                <span><span class="num">@(k == PayrollParameterKey.PitBrackets ? $"{PayrollRules.ParseBrackets(u.Value)?.Count} bậc" : ValueText(k, u.Value))</span>
+                                                    <span class="cell-sub">từ @Fmt.Date(u.EffectiveDate)</span></span>
+                                                @if (Model.CanEdit)
+                                                {
+                                                    <button type="button" class="btn btn-ghost btn-sm" data-confirm-post="/admin/payroll-parameters/@u.Id/delete" data-confirm-title="Xóa mức sắp có hiệu lực?"
+                                                            data-confirm-text="Mức @Label(k) từ @Fmt.Date(u.EffectiveDate) chưa áp dụng nên xóa được." data-confirm-ok="Xóa mức"
+                                                            aria-label="Xóa mức @Label(k) từ @Fmt.Date(u.EffectiveDate)"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+                                                }
+                                            </div>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+        <p class="small text-muted">Các mức là số liệu tham khảo cần kế toán xác nhận trước khi dùng thật. Mức đã có hiệu lực không sửa, không xóa; muốn đổi thì thêm mức mới với ngày hiệu lực sau.</p>
+    </div>
+    @if (Model.CanEdit)
+    {
+        <div class="col-12 col-xl-4">
+            <section class="card-ui card-ui-body" aria-labelledby="pp-new">
+                <h2 class="card-ui-title" id="pp-new">Thêm mức</h2>
+                <form asp-antiforgery="true" method="post" action="/admin/payroll-parameters" data-api-form autocomplete="off" novalidate>
+                    <div class="mb-3">
+                        <label class="form-label" for="pp-key">Tham số <span class="req" aria-hidden="true">*</span></label>
+                        <select id="pp-key" name="paramKey" class="form-select" data-param-key>
+                            @foreach (var k in PayrollParameterKey.All) { <option value="@k">@Label(k)</option> }
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="pp-value">Giá trị <span class="req" aria-hidden="true">*</span></label>
+                        <input id="pp-value" name="value" class="form-control" maxlength="400" aria-describedby="pp-hint" />
+                        <div class="form-text" id="pp-hint" data-param-hint></div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="pp-eff">Ngày hiệu lực <span class="req" aria-hidden="true">*</span></label>
+                        <div class="date-field"><input id="pp-eff" type="date" name="effectiveFrom" class="form-control" value="@Model.Today.ToString("yyyy-MM-dd")" /><span class="date-display" aria-hidden="true"></span></div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="pp-note">Căn cứ</label>
+                        <textarea id="pp-note" name="note" class="form-control" rows="2" maxlength="300" placeholder="Ví dụ: Nghị quyết về giảm trừ gia cảnh"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100"><i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm mức</button>
+                </form>
+            </section>
+        </div>
+    }
+    else
+    {
+        <p class="text-muted">Bạn xem được tham số; quản lý toàn chuỗi thêm và xóa mức.</p>
+    }
+</div>
+@section Scripts {
+    <script src="~/js/pages/staff.js" asp-append-version="true"></script>
+    <script src="~/js/pages/payroll.js" asp-append-version="true"></script>
+}

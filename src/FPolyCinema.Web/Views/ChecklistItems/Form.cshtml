@@ -1,0 +1,90 @@
+@model ChecklistItemFormVm
+@* A19. Form thêm, sửa mục kiểm tra theo mẫu A3. Mục đã có kết quả không đổi loại hay phạm vi. *@
+@{
+    Layout = "_LayoutAdmin";
+    var isNew = Model.Id == null;
+    var title = isNew ? "Thêm mục kiểm tra" : "Sửa mục kiểm tra";
+    var back = $"/admin/checklist-items?cinemaId={Model.CinemaId}";
+    ViewData["Title"] = title;
+    ViewData["Crumbs"] = new List<Crumb> { new("Cấu hình"), new("Danh mục kiểm tra", back), new(title) };
+}
+<div class="form-card">
+    <partial name="_PageHeader" model="@(new PageHeaderVm { Title = title, Description = $"{Model.CinemaName} · các ô có dấu * là bắt buộc.", Crumbs = new() { new("Danh mục kiểm tra", back), new(title) } })" />
+    <form asp-antiforgery="true" method="post" action="@(isNew ? "/admin/checklist-items/create" : $"/admin/checklist-items/{Model.Id}/edit")" class="card-ui" novalidate data-dirty-guard>
+        <partial name="~/Views/Login/_FormErrors.cshtml" />
+        <input type="hidden" asp-for="CinemaId" />
+        <section class="card-section" aria-labelledby="sec-item">
+            <h2 class="card-section-title" id="sec-item">Nội dung kiểm</h2>
+            <div class="form-grid cols-2">
+                <div class="span-2">
+                    <label asp-for="Name" class="form-label">Nội dung <span class="req" aria-hidden="true">*</span></label>
+                    <input asp-for="Name" class="form-control" placeholder="Ví dụ: Đèn chỉ dẫn thoát nạn sáng" autofocus />
+                    <span asp-validation-for="Name"></span>
+                </div>
+                <div>
+                    <label asp-for="Kind" class="form-label">Loại <span class="req" aria-hidden="true">*</span></label>
+                    <select asp-for="Kind" class="form-select" disabled="@Model.Used">
+                        @foreach (var k in ChecklistKind.All) { <option value="@k">@StatusDisplay.Of(StatusDisplay.ChecklistKinds, k).Label</option> }
+                    </select>
+                    @if (Model.Used) { <input type="hidden" name="Kind" value="@Model.Kind" /> }
+                    <span asp-validation-for="Kind"></span>
+                </div>
+                <div>
+                    <label asp-for="Area" class="form-label">Khu vực <span class="req" aria-hidden="true">*</span></label>
+                    <select asp-for="Area" class="form-select">
+                        @foreach (var a in ChecklistArea.All) { <option value="@a">@StatusDisplay.Of(StatusDisplay.ChecklistAreas, a).Label</option> }
+                    </select>
+                    <span asp-validation-for="Area"></span>
+                    <div class="form-text">Mục bắt buộc ở khu vực An toàn và PCCC áp cho mọi phòng khi cho khách vào.</div>
+                </div>
+                <div>
+                    <label asp-for="Scope" class="form-label">Phạm vi <span class="req" aria-hidden="true">*</span></label>
+                    <select asp-for="Scope" class="form-select" disabled="@Model.Used">
+                        @foreach (var s in ChecklistScope.All) { <option value="@s">@StatusDisplay.Of(StatusDisplay.ChecklistScopes, s).Label</option> }
+                    </select>
+                    @if (Model.Used) { <input type="hidden" name="Scope" value="@Model.Scope" /> }
+                    <span asp-validation-for="Scope"></span>
+                    <div class="form-text">@(Model.Used ? "Mục đã có kết quả nên không đổi loại hay phạm vi." : "Từng phòng chiếu: mỗi phòng đang hoạt động có một dòng kiểm riêng.")</div>
+                </div>
+                <div>
+                    <span class="form-label d-block">Mức</span>
+                    <label class="form-check form-switch">
+                        <input asp-for="Required" class="form-check-input" type="checkbox" role="switch" />
+                        <span>Bắt buộc</span>
+                    </label>
+                    <div class="form-text">Bắt buộc: phải có kết quả mới hoàn tất được; mục mở rạp ở phòng chiếu và an toàn còn chặn cho khách vào khi không đạt. Tắt là mục nhắc.</div>
+                </div>
+            </div>
+        </section>
+        <section class="card-section" aria-labelledby="sec-range">
+            <h2 class="card-section-title" id="sec-range">Số đo (không bắt buộc)</h2>
+            <p class="card-section-desc">Có khoảng cho phép thì người kiểm nhập số đo và hệ thống tự xét đạt, ví dụ tủ mát 0–5 °C, tủ giữ nóng từ 60 °C.</p>
+            <div class="form-grid cols-2">
+                <div>
+                    <label asp-for="MinValue" class="form-label">Nhỏ nhất</label>
+                    <input asp-for="MinValue" class="form-control" type="number" step="0.1" />
+                    <span asp-validation-for="MinValue"></span>
+                </div>
+                <div>
+                    <label asp-for="MaxValue" class="form-label">Lớn nhất</label>
+                    <input asp-for="MaxValue" class="form-control" type="number" step="0.1" />
+                    <span asp-validation-for="MaxValue"></span>
+                </div>
+                <div>
+                    <label asp-for="Unit" class="form-label">Đơn vị</label>
+                    <input asp-for="Unit" class="form-control" maxlength="20" placeholder="°C" />
+                    <span asp-validation-for="Unit"></span>
+                </div>
+                <div>
+                    <label asp-for="SortOrder" class="form-label">Thứ tự</label>
+                    <input asp-for="SortOrder" class="form-control" type="number" min="0" max="999" />
+                    <span asp-validation-for="SortOrder"></span>
+                </div>
+            </div>
+        </section>
+        <div class="form-actions-sticky">
+            <a class="btn btn-ghost" href="@back">Hủy</a>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check2" aria-hidden="true"></i>Lưu</button>
+        </div>
+    </form>
+</div>

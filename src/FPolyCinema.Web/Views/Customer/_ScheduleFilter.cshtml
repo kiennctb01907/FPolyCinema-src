@@ -1,0 +1,61 @@
+@model ScheduleFilterVm
+@* Bộ lọc lịch chiếu (UI C2, C2-17): nút "Gần bạn" sắp rạp theo khoảng cách (SPEC 3.23-11); dải chip ngày dài tới ngày xa nhất có suất mở bán
+   (tối thiểu 7 ngày, SPEC 3.23-34), tràn thì cuộn ngang và có nút ‹ › trên desktop; định dạng và ngôn ngữ dạng segmented; rạp (trang lịch chiếu). *@
+<div class="schedule-filter">
+    @if (!Model.BasePath.StartsWith("/cinemas/", StringComparison.Ordinal))
+    {
+        <div class="schedule-geo">
+            <button type="button" class="btn btn-secondary btn-sm" data-geo-near aria-pressed="false"><i class="bi bi-crosshair" aria-hidden="true"></i>Gần bạn</button>
+            <span class="small text-muted" data-geo-note hidden>Đã sắp rạp theo khoảng cách tới bạn.</span>
+            @* Không lấy được vị trí: mở bộ chọn tỉnh/thành, chọn xong sang danh sách rạp của tỉnh/thành đó (SPEC 3.23-06) *@
+            <label class="visually-hidden" for="schedule-city">Tỉnh/thành</label>
+            <select class="form-select form-select-sm schedule-city" id="schedule-city" data-geo-city data-geo-city-go hidden>
+                <option value="">Chọn tỉnh/thành để xem rạp</option>
+                @foreach (var c in Model.Cities)
+                {
+                    <option value="@c.Name">@c.Name</option>
+                }
+            </select>
+        </div>
+    }
+    <div class="h-scroller" data-scroller>
+    <button type="button" class="h-scroller-btn is-prev" data-scroll="-1" aria-label="Xem các ngày trước" hidden><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+    <nav class="day-chips" aria-label="Chọn ngày" data-scroller-track>
+        @foreach (var d in Model.Days)
+        {
+            var on = d == Model.Date;
+            <a class="day-chip @(on ? "is-active" : null)" href="@Model.Url(date: d)" aria-current="@(on ? "date" : null)">
+                <span class="day-chip-top">@(d == Model.Today ? "Hôm nay" : Fmt.WeekdayShort(d.DayOfWeek))</span>
+                <span class="day-chip-date">@d.ToString("dd/MM")</span>
+            </a>
+        }
+    </nav>
+    <button type="button" class="h-scroller-btn is-next" data-scroll="1" aria-label="Xem các ngày sau" hidden><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+    </div>
+    <div class="schedule-segments">
+        @if (Model.BasePath == "/showtimes")
+        {
+            <div class="segmented" role="group" aria-label="Rạp" data-geo-chips>
+                <a class="@(Model.CinemaId == null ? "is-active" : null)" href="@Model.Url(cinemaId: null)" aria-current="@(Model.CinemaId == null ? "true" : null)">Tất cả rạp</a>
+                @foreach (var c in Model.Cinemas)
+                {
+                    <a class="@(Model.CinemaId == c.Id ? "is-active" : null)" href="@Model.Url(cinemaId: c.Id)" aria-current="@(Model.CinemaId == c.Id ? "true" : null)" data-cinema-id="@c.Id">@c.Name<span class="distance-chip" data-distance hidden></span></a>
+                }
+            </div>
+        }
+        <div class="segmented" role="group" aria-label="Định dạng">
+            <a class="@(Model.Format == null ? "is-active" : null)" href="@Model.Url(format: null)" aria-current="@(Model.Format == null ? "true" : null)">Mọi định dạng</a>
+            @foreach (var f in Model.Formats)
+            {
+                <a class="@(Model.Format == f ? "is-active" : null)" href="@Model.Url(format: f)" aria-current="@(Model.Format == f ? "true" : null)">@f</a>
+            }
+        </div>
+        <div class="segmented" role="group" aria-label="Ngôn ngữ">
+            <a class="@(Model.Language == null ? "is-active" : null)" href="@Model.Url(language: null)" aria-current="@(Model.Language == null ? "true" : null)">Mọi ngôn ngữ</a>
+            @foreach (var l in Model.Languages)
+            {
+                <a class="@(Model.Language == l ? "is-active" : null)" href="@Model.Url(language: l)" aria-current="@(Model.Language == l ? "true" : null)">@StatusDisplay.Of(StatusDisplay.Language, l).Label</a>
+            }
+        </div>
+    </div>
+</div>

@@ -1,0 +1,89 @@
+@model KioskVm
+@* Máy chấm công /kiosk/attendance (UI P12, SPEC 3.20-05..07): theme cinema, toàn màn hình, không cần đăng nhập; trình duyệt phải đã đăng ký làm máy.
+   Chọn tên → thử thách sự sống (nhìn thẳng, nhắm mắt rồi mở hoặc há miệng, quay đầu) → máy chủ so 1:1 → kết quả đổ nền đặc, sau 6 giây tự về danh sách.
+   Nút "Chấm bằng khuôn mặt" không cần chọn tên, máy chủ so 1:N (UI P12-06, SPEC 3.25-07). Mất mạng thì lưu lần chấm trên máy, gửi bù khi có mạng (UI P12-07, SPEC 3.25-08). *@
+@{
+    Layout = "_LayoutDisplay";
+    ViewData["Title"] = "Máy chấm công";
+    var h = Model.Home;
+}
+@if (h == null)
+{
+    <partial name="_NotKiosk" />
+}
+else
+{
+    <div class="kiosk" data-kiosk="punch" data-photo-max-kb="@Model.Rules.FacePhotoMaxKb" data-offline-max="@Model.Rules.OfflinePunchMaxQueue" data-offline-hours="@Model.Rules.OfflinePunchMaxHours">
+        <header class="kiosk-head">
+            <div>
+                <p class="kiosk-cinema">@h.CinemaName</p>
+                <p class="kiosk-device"><i class="bi bi-tablet" aria-hidden="true"></i> @h.Kiosk.Name</p>
+            </div>
+            <p class="kiosk-clock num" data-clock="seconds" data-server-now="@Model.Now.ToString("yyyy-MM-ddTHH:mm:ss")">@Fmt.Time(Model.Now)</p>
+        </header>
+        <p class="kiosk-offline" data-offline-banner hidden role="status"><i class="bi bi-wifi-off" aria-hidden="true"></i><span data-offline-text></span></p>
+
+        <section class="kiosk-body" data-kiosk-list aria-labelledby="kiosk-title">
+            <button type="button" class="btn btn-primary btn-xl kiosk-identify" data-identify data-name="Nhìn vào camera"><i class="bi bi-person-bounding-box" aria-hidden="true"></i>Chấm bằng khuôn mặt</button>
+            <h1 class="kiosk-title" id="kiosk-title">Hoặc chọn tên của bạn để chấm công</h1>
+            @if (h.Staff.Count == 0)
+            {
+                <p class="kiosk-note">Rạp chưa có nhân viên nào đang làm.</p>
+            }
+            else
+            {
+                <div class="kiosk-grid">
+                    @foreach (var c in h.Staff)
+                    {
+                        string sub = !c.Enrolled ? "Chấm công trên tài khoản của bạn"
+                            : c.Pending ? "Đang chờ quản lý duyệt"
+                            : (c.Shift != null ? $"Ca {Fmt.Time(c.Shift.StartAt)} – {Fmt.Time(c.Shift.EndAt)}" : "Không có ca hôm nay") + (c.Working ? " · đang trong ca" : null);
+                        @* Thẻ báo ngay việc chưa chấm được, bấm vào chỉ hiện cách xử lý, không mở camera:
+                           vừa chấm xong trong AttendanceRepeatPunchMinutes phút (UI P12-05); còn giữ ca két nên chưa ra ca được (SPEC 3.17-08, UI P12-04) *@
+                        bool usable = c.Enrolled && !c.Pending;
+                        string? blocked = !usable ? null : c.RecentMessage ?? (c.CashTerminal != null ? AttendanceService.CashShiftOpenMessage(c.CashTerminal) : null);
+                        string? blockedTitle = blocked == null ? null : c.RecentMessage != null ? "Bạn vừa chấm công xong" : "Chưa ra ca được";
+                        string? blockedHint = blocked == null ? null : c.RecentMessage != null
+                            ? "Máy không ghi lần chấm lặp lại để bấm hai lần không thành vừa vào ca đã ra ca."
+                            : "Đăng nhập máy POS, mở Đóng ca két, đếm và bàn giao tiền, rồi quay lại đây chấm ra ca.";
+                        <button type="button" class="kiosk-card@(c.Enrolled ? null : " is-muted")@(blocked != null ? " is-blocked" : null)" data-user="@c.UserId" data-name="@c.Name"
+                                data-blocked="@blocked" data-blocked-title="@blockedTitle" data-blocked-hint="@blockedHint" disabled="@(!usable)">
+                            <span class="kiosk-card-name">@c.Name</span>
+                            <span class="kiosk-card-sub">@StatusDisplay.RoleLabel(c.Role) · @sub</span>
+                            @if (blocked != null && c.Recent != null && c.RecentMessage != null)
+                            {
+                                <span class="kiosk-card-warn"><i class="bi bi-check2-circle" aria-hidden="true"></i> Vừa @(c.Recent.WasIn ? "vào ca" : "ra ca") lúc @Fmt.Time(c.Recent.At)</span>
+                            }
+                            else if (blocked != null)
+                            {
+                                <span class="kiosk-card-warn"><i class="bi bi-cash-coin" aria-hidden="true"></i> Đang giữ ca két ở @c.CashTerminal: đóng két trước khi ra ca</span>
+                            }
+                        </button>
+                    }
+                </div>
+            }
+            <p class="kiosk-note">Chưa đăng ký khuôn mặt thì bạn chấm công trên tài khoản của mình. Quản lý mở <a href="/kiosk/attendance/enroll">Đăng ký khuôn mặt</a> trên máy này.</p>
+        </section>
+
+        <section class="kiosk-body" data-kiosk-camera hidden aria-labelledby="kiosk-who">
+            <h1 class="kiosk-title" id="kiosk-who" data-face-who></h1>
+            <partial name="_Camera" />
+            <button type="button" class="btn btn-secondary btn-xl" data-face-cancel><i class="bi bi-x-lg" aria-hidden="true"></i>Hủy</button>
+        </section>
+
+        <section class="gate-result kiosk-result" data-kiosk-result hidden aria-live="assertive" aria-atomic="true">
+            <i class="bi kiosk-result-icon" data-result-icon aria-hidden="true"></i>
+            <p class="kiosk-result-title" data-result-title></p>
+            <p class="kiosk-result-sub" data-result-sub></p>
+            <ul class="kiosk-result-reasons" data-result-reasons></ul>
+            <div class="kiosk-actions">
+                <button type="button" class="btn btn-secondary btn-xl" data-result-retry hidden><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Thử lại</button>
+                <button type="button" class="btn btn-secondary btn-xl" data-result-submit hidden><i class="bi bi-send" aria-hidden="true"></i>Gửi quản lý duyệt</button>
+                <button type="button" class="btn btn-ghost btn-xl" data-result-back><i class="bi bi-list" aria-hidden="true"></i>Về danh sách tên</button>
+            </div>
+        </section>
+    </div>
+}
+@section Scripts {
+    <script type="module" src="~/js/pages/face.js" asp-append-version="true"></script>
+}

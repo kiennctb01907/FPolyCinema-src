@@ -1,0 +1,151 @@
+@model BoxOfficeVm
+@* C12. Xếp hạng phòng vé (SPEC 3.23-25..29, UI C12): phần đầu "Bán chạy nhất hôm nay" (nền ảnh ngang hoặc poster làm mờ, ba số lớn, nút Đặt vé ngay và Xem bảng xếp hạng);
+   bảng theo ngày (7 chip ngày, segmented Số vé/Số suất/Doanh thu khi bật, chọn rạp, ba thẻ số tổng có ▲▼ phần trăm, danh sách xếp hạng có thanh tỉ lệ, "Xem đủ N phim",
+   "Cập nhật lúc"); khối "Cộng dồn phim đang chiếu". Số tiền chỉ có khi BoxOffice:ShowRevenue = true. *@
+@{
+    ViewData["Title"] = "Xếp hạng phòng vé";
+    var h = Model.Hero;
+    var byOptions = new List<(string Value, string Text)> { (BoxOfficeRules.ByTickets, "Số vé"), (BoxOfficeRules.ByShowtimes, "Số suất") };
+    if (Model.ShowRevenue) byOptions.Add((BoxOfficeRules.ByRevenue, "Doanh thu"));
+}
+@if (h != null)
+{
+    var m = h.Movie;
+    var dayWord = h.IsToday ? "hôm nay" : "ngày " + h.Day.ToString("dd/MM");
+    <section class="bo-hero" aria-labelledby="bo-hero-title">
+        @if (!string.IsNullOrEmpty(m.BackdropUrl))
+        {
+            <img class="movie-hero-bg is-backdrop" src="@m.BackdropUrl" alt="" width="1600" height="900" onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" />
+        }
+        else
+        {
+            <img class="movie-hero-bg" src="@(m.PosterUrl ?? "/img/placeholder-poster.svg")" alt="" width="1200" height="480" onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" />
+        }
+        <div class="bo-hero-body">
+            <p class="bo-hero-label"><i class="bi bi-trophy-fill" aria-hidden="true"></i>Bán chạy nhất @dayWord</p>
+            <h1 id="bo-hero-title" class="bo-hero-title">@m.Title <partial name="_AgeBadge" model="@(new AgeBadgeVm(m.AgeRating))" /></h1>
+            <p class="bo-hero-meta">Khởi chiếu @Fmt.Date(m.ReleaseDate)@if (Model.HeroScore != null) {<text> · <i class="bi bi-star-fill" aria-hidden="true"></i> @Model.HeroScore</text>}@if (h.DayNumber > 0) {<text> · Ngày chiếu thứ @h.DayNumber</text>}</p>
+            @if (!h.IsToday)
+            {
+                <p class="bo-hero-note">Hôm nay chưa có vé được bán. Số liệu của ngày @Fmt.Date(h.Day).</p>
+            }
+            <dl class="bo-hero-stats">
+                <div><dt>Vé @dayWord</dt><dd class="num">@Fmt.Number(m.Tickets)</dd></div>
+                <div><dt>Suất @dayWord</dt><dd class="num">@Fmt.Number(m.Showtimes)</dd></div>
+                <div><dt>Tổng vé từ khởi chiếu</dt><dd class="num">@Fmt.Number(h.TotalTickets)</dd></div>
+            </dl>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-primary" href="/movies/@m.MovieId#lich-chieu"><i class="bi bi-ticket-perforated" aria-hidden="true"></i>Đặt vé ngay</a>
+                <a class="btn btn-secondary" href="#bang-xep-hang"><i class="bi bi-list-ol" aria-hidden="true"></i>Xem bảng xếp hạng</a>
+            </div>
+        </div>
+    </section>
+}
+else
+{
+    <partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Xếp hạng phòng vé", Description = "Số vé và số suất của từng phim theo ngày, tính từ vé đã bán tại FPoly Cinema.", Crumbs = new() { new("Trang chủ", "/"), new("Xếp hạng phòng vé") } })" />
+}
+
+<section class="site-section" id="bang-xep-hang" aria-labelledby="bo-table-title">
+    <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-3">
+        <h2 id="bo-table-title" class="h4 mb-0">Bảng xếp hạng theo ngày</h2>
+        <form method="get" action="/box-office" class="bo-cinema" aria-label="Chọn rạp">
+            <input type="hidden" name="date" value="@Model.Day.ToString("yyyy-MM-dd")" />
+            <input type="hidden" name="by" value="@Model.By" />
+            <label class="visually-hidden" for="bo-cinema">Rạp</label>
+            <select class="form-select" id="bo-cinema" name="cinema" data-auto-submit>
+                <option value="">Tất cả rạp</option>
+                @foreach (var c in Model.Cinemas)
+                {
+                    <option value="@c.Id" selected="@(c.Id == Model.CinemaId)">@c.Name</option>
+                }
+            </select>
+            <noscript><button type="submit" class="btn btn-secondary">Xem</button></noscript>
+        </form>
+    </div>
+    <div class="h-scroller" data-scroller>
+        <button type="button" class="h-scroller-btn is-prev" data-scroll="-1" aria-label="Xem các ngày trước" hidden><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+        <nav class="day-chips" aria-label="Chọn ngày" data-scroller-track>
+            @foreach (var d in Model.Days)
+            {
+                var on = d == Model.Day;
+                <a class="day-chip @(on ? "is-active" : null)" href="@Model.Url(day: d, all: false)" aria-current="@(on ? "date" : null)">
+                    <span class="day-chip-top">@(d == Model.Today ? "Hôm nay" : Fmt.WeekdayShort(d.DayOfWeek))</span>
+                    <span class="day-chip-date">@d.ToString("dd/MM")</span>
+                </a>
+            }
+        </nav>
+        <button type="button" class="h-scroller-btn is-next" data-scroll="1" aria-label="Xem các ngày sau" hidden><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+    </div>
+    <div class="segmented mb-3" role="group" aria-label="Xếp theo">
+        @foreach (var (value, text) in byOptions)
+        {
+            <a class="@(Model.By == value ? "is-active" : null)" href="@Model.Url(by: value)" aria-current="@(Model.By == value ? "true" : null)">@text</a>
+        }
+    </div>
+    <div class="bo-totals">
+        @foreach (var t in Model.Totals)
+        {
+            <div class="bo-total">
+                <span class="bo-total-label">@t.Label</span>
+                <span class="bo-total-value num">@t.Value</span>
+                <span class="bo-change @(t.Direction > 0 ? "is-up" : t.Direction < 0 ? "is-down" : null)">@t.Change<span class="visually-hidden"> so với ngày trước</span></span>
+            </div>
+        }
+    </div>
+    @if (Model.Ranking.Count == 0)
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-bar-chart", Title = "Chưa có suất chiếu trong ngày này", Text = "Bạn chọn ngày khác hoặc đổi rạp để xem xếp hạng." })" />
+    }
+    else
+    {
+        <ol class="bo-ranking">
+            @foreach (var r in Model.Ranking)
+            {
+                <li class="bo-rank-row">
+                    <span class="bo-rank num">@r.Rank</span>
+                    <img src="@(r.Movie.PosterUrl ?? "/img/placeholder-poster.svg")" alt="" width="48" height="72" loading="lazy" onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" />
+                    <div class="bo-rank-body">
+                        <a class="bo-rank-title" href="/movies/@r.Movie.MovieId">@r.Movie.Title</a> <partial name="_AgeBadge" model="@(new AgeBadgeVm(r.Movie.AgeRating))" />
+                        <span class="small text-muted d-block"><span class="num">@Fmt.Number(r.Movie.Tickets)</span> vé · <span class="num">@Fmt.Number(r.Movie.Showtimes)</span> suất</span>
+                        <span class="bo-bar" aria-hidden="true"><span class="bo-bar-fill" style="--w: @r.BarPercent%;"></span></span>
+                    </div>
+                    <span class="bo-rank-value num">@r.MainValue</span>
+                </li>
+            }
+        </ol>
+        @if (!Model.ShowAll && Model.RankingTotal > Model.Ranking.Count)
+        {
+            <a class="btn btn-secondary mt-3" href="@Model.Url(all: true)">Xem đủ @Model.RankingTotal phim</a>
+        }
+    }
+    <p class="small text-muted mt-3 mb-0">Cập nhật lúc @Model.UpdatedAt.ToString("HH:mm dd/MM"). Vé được tính khi đã thanh toán và chưa bị hủy; ngày tính theo ngày vận hành của suất chiếu.</p>
+</section>
+
+<section class="site-section" aria-labelledby="bo-cum-title">
+    <h2 id="bo-cum-title" class="h4">Cộng dồn phim đang chiếu</h2>
+    @if (Model.CumulativeTickets == 0)
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-ticket-perforated", Title = "Chưa có vé nào được bán trong khoảng này", Text = "Số liệu cộng dồn hiện khi phim đang chiếu có vé đã bán." })" />
+    }
+    else
+    {
+        <p class="text-muted"><span class="num">@Fmt.Number(Model.CumulativeTickets)</span> vé · <span class="num">@Model.Cumulative.Count</span> phim đang chiếu · @Model.Cumulative[0].Title dẫn đầu</p>
+        <ol class="bo-cumulative">
+            @foreach (var (c, i) in Model.Cumulative.Take(10).Select((c, i) => (c, i)))
+            {
+                <li>
+                    <a class="bo-cum-card" href="/movies/@c.MovieId">
+                        <span class="bo-cum-rank num">#@(i + 1)</span>
+                        <img src="@(c.PosterUrl ?? "/img/placeholder-poster.svg")" alt="" width="56" height="84" loading="lazy" onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" />
+                        <span class="bo-cum-body">
+                            <span class="fw-semibold">@c.Title</span>
+                            <span class="small text-muted">Khởi chiếu @Fmt.Date(c.ReleaseDate)</span>
+                            <span class="small"><span class="num">@Fmt.Number(c.Tickets)</span> vé</span>
+                        </span>
+                    </a>
+                </li>
+            }
+        </ol>
+    }
+</section>

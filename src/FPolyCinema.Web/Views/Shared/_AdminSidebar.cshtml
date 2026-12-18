@@ -1,0 +1,107 @@
+@* Nhóm mục sidebar (UI U4-07): Tổng quan; Bán hàng; Phim và lịch chiếu; Rạp và phòng; Kho bắp nước; Nhân sự; Báo cáo; Cấu hình.
+   Mỗi nhóm thu gọn được: tiêu đề nhóm là nút có mũi tên (aria-expanded), bấm thì mở hoặc gập danh sách mục. Nhóm chứa trang đang mở luôn mở sẵn,
+   các nhóm khác theo trạng thái đã lưu (ui.js, localStorage fpc.nav.{nhóm}), mặc định gập. Khi sidebar thu gọn còn 72px thì mọi icon đều hiện.
+   Mục chưa có màn hình bị khóa, có lý do trong tooltip (UI U6-02). *@
+@{
+    var path = Context.Request.Path.Value ?? "/";
+    var isManager = Shell.IsManager;
+    var isStaff = Shell.IsStaff;
+    const string soon = "Chức năng này sẽ có ở bản cập nhật tới.";
+    // (nhãn, icon, đường dẫn hoặc null nếu chưa có, chỉ quản lý rạp)
+    var groups = new List<(string Title, List<(string Label, string Icon, string? Url, bool ManagerOnly)> Items)>
+    {
+        ("Tổng quan", new() { ("Bảng điều khiển", "bi-speedometer2", "/admin", true), ("Vận hành ca", "bi-broadcast", "/ops", false), ("Chốt sổ ngày", "bi-journal-check", "/ops/day-close", false), ("Kiểm tra mở, đóng rạp", "bi-ui-checks", "/ops/checklist", false) }),
+        ("Bán hàng", new() { ("Bán vé tại quầy", "bi-shop", "/pos/index", false), ("Máy soát vé", "bi-qr-code-scan", "/pos/gate-inspector", false), ("Bếp", "bi-fire", "/pos/fnb-kds", false), ("Hóa đơn", "bi-receipt", "/admin/bills", true), ("Doanh nghiệp", "bi-briefcase", "/admin/corporate", true), ("Voucher", "bi-ticket-detailed", "/admin/vouchers", true), ("Khách hàng", "bi-person-vcard", "/admin/customers", true) }),
+        ("Phim và lịch chiếu", new() { ("Phim", "bi-film", "/admin/movies", false), ("Thể loại phim", "bi-collection-play", "/admin/genres", false), ("Nghệ sĩ", "bi-person-video2", "/admin/people", true), ("Nhà phát hành", "bi-building", "/admin/distributors", true), ("Lịch chiếu", "bi-calendar3", "/scheduler", true), ("Đánh giá phim", "bi-star", "/admin/reviews", true) }),
+        ("Rạp và phòng", new() { ("Phòng chiếu", "bi-grid-3x3-gap", "/admin/auditoriums", true), ("Bảng giá", "bi-tags", "/admin/pricing", true) }),
+        ("Kho bắp nước", new() { ("Loại đồ uống", "bi-collection", "/admin/categories", false), ("Đồ uống", "bi-cup-straw", "/admin/drinks", false), ("Nguyên liệu", "bi-box-seam", "/admin/materials", true), ("Phiếu hủy hàng", "bi-trash3", "/ops/wastage", false) }),
+        ("Nhân sự", new() { ("Nhân viên", "bi-people", "/admin/users", true), ("Lịch làm việc", "bi-calendar-week", "/admin/work-shifts", false), ("Chấm công", "bi-person-check", "/ops/attendance", false), ("Nghỉ phép", "bi-calendar2-x", "/ops/leave", false), ("Đổi ca", "bi-arrow-left-right", "/ops/shift-swaps", false), ("Hồ sơ lao động", "bi-file-earmark-person", "/admin/employment", true), ("Bảng lương", "bi-wallet2", "/admin/payroll", true), ("Tham số lương", "bi-sliders", "/admin/payroll-parameters", true), ("Chấm công khuôn mặt", "bi-person-bounding-box", "/ops/face-attendance", false) }),
+        ("Báo cáo", new() { ("Thống kê", "bi-bar-chart", "/admin/reports", true), ("Đối soát nhà phát hành", "bi-file-earmark-spreadsheet", "/admin/reports/settlement", true) }),
+        ("Cấu hình", new() { ("Cấu hình rạp", "bi-gear", "/admin/settings", true), ("Nhật ký thao tác", "bi-journal-text", "/admin/audit-log", true), ("Danh mục kiểm tra", "bi-list-check", "/admin/checklist-items", true) }),
+    };
+    // Trang con của /ops có mục riêng trên sidebar
+    string[] OwnPages = { "/ops/wastage", "/ops/day-close", "/ops/attendance", "/ops/checklist", "/ops/leave", "/ops/shift-swaps", "/ops/face-attendance" };
+    // Mục đang mở: /admin chỉ khớp đúng /admin; /admin/reports không gồm trang đối soát; /ops không gồm các trang con có mục riêng
+    bool IsActive(string? url) => url != null && (url == "/admin" ? path.TrimEnd('/').Equals("/admin", StringComparison.OrdinalIgnoreCase)
+        : path.StartsWith(url, StringComparison.OrdinalIgnoreCase) && !(url == "/admin/reports" && path.StartsWith("/admin/reports/settlement", StringComparison.OrdinalIgnoreCase))
+          && !(url == "/admin/payroll" && path.StartsWith("/admin/payroll-parameters", StringComparison.OrdinalIgnoreCase))
+          && !(url == "/ops" && OwnPages.Any(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase))));
+    // Khóa nhóm (id phần tử, khóa lưu trạng thái gập/mở)
+    var groupKeys = new Dictionary<string, string>
+    {
+        ["Tổng quan"] = "tong-quan", ["Bán hàng"] = "ban-hang", ["Phim và lịch chiếu"] = "phim-lich-chieu", ["Rạp và phòng"] = "rap-phong",
+        ["Kho bắp nước"] = "kho-bap-nuoc", ["Nhân sự"] = "nhan-su", ["Báo cáo"] = "bao-cao", ["Cấu hình"] = "cau-hinh",
+    };
+}
+@if (isStaff)
+{
+    @foreach (var g in groups)
+    {
+        // Mỗi mục theo policy của màn hình: bán hàng, bếp (PosStaff); máy soát vé (GateStaff); vận hành ca, chốt sổ ngày, kiểm tra rạp, lịch làm việc, chấm công, nghỉ phép, phiếu hủy hàng (SupervisorOrManager)
+        var role = Shell.User?.Role;
+        bool Allowed(string? url) => url switch
+        {
+            "/pos/index" or "/pos/fnb-kds" => role != Roles.TicketInspector,
+            "/pos/gate-inspector" => role != Roles.POSCashier,
+            "/ops" or "/ops/day-close" or "/ops/checklist" or "/ops/wastage" or "/admin/work-shifts" or "/ops/attendance" or "/ops/leave" or "/ops/shift-swaps" or "/ops/face-attendance" => Shell.IsSupervisor,
+            _ => true,
+        };
+        var items = g.Items.Where(i => (!i.ManagerOnly || isManager) && Allowed(i.Url)).ToList();
+        if (items.Count == 0) { continue; }
+        var key = groupKeys[g.Title];
+        var open = items.Any(i => IsActive(i.Url));
+        <section class="nav-group @(open ? "is-open" : null)" data-nav-group="@key" data-has-active="@(open ? "true" : null)">
+            <h2 class="nav-group-heading">
+                <button type="button" class="nav-group-toggle" data-nav-toggle aria-expanded="@(open ? "true" : "false")" aria-controls="nav-g-@key">
+                    <span class="nav-group-title">@g.Title</span>
+                    <span class="nav-group-count" aria-hidden="true">@items.Count</span>
+                    <i class="bi bi-chevron-down nav-group-chevron" aria-hidden="true"></i>
+                </button>
+            </h2>
+            <div class="nav-group-body" id="nav-g-@key">
+            <div class="nav-group-inner">
+            @foreach (var i in items)
+            {
+                if (i.Url != null)
+                {
+                    var active = IsActive(i.Url);
+                    <a class="side-link @(active ? "active" : null)" href="@i.Url" aria-current="@(active ? "page" : null)" data-bs-toggle="tooltip" data-bs-placement="right" data-bs-trigger="hover" title="@i.Label">
+                        <i class="bi @i.Icon" aria-hidden="true"></i><span class="label">@i.Label</span>
+                    </a>
+                }
+                else
+                {
+                    <span class="side-link is-disabled" aria-disabled="true" tabindex="0" data-bs-toggle="tooltip" data-bs-placement="right" title="@i.Label – @soon">
+                        <i class="bi @i.Icon" aria-hidden="true"></i><span class="label">@i.Label</span><span class="soon-pill">Sắp có</span>
+                    </span>
+                }
+            }
+            </div>
+            </div>
+        </section>
+    }
+    var meActive = path.StartsWith("/me", StringComparison.OrdinalIgnoreCase);
+    <section class="nav-group @(meActive ? "is-open" : null)" data-nav-group="tai-khoan" data-has-active="@(meActive ? "true" : null)">
+        <h2 class="nav-group-heading">
+            <button type="button" class="nav-group-toggle" data-nav-toggle aria-expanded="@(meActive ? "true" : "false")" aria-controls="nav-g-tai-khoan">
+                <span class="nav-group-title">Tài khoản</span>
+                <span class="nav-group-count" aria-hidden="true">1</span>
+                <i class="bi bi-chevron-down nav-group-chevron" aria-hidden="true"></i>
+            </button>
+        </h2>
+        <div class="nav-group-body" id="nav-g-tai-khoan">
+            <div class="nav-group-inner">
+                <a class="side-link @(meActive ? "active" : null)" href="/me" aria-current="@(meActive ? "page" : null)" data-bs-toggle="tooltip" data-bs-placement="right" data-bs-trigger="hover" title="Trang cá nhân">
+                    <i class="bi bi-person-circle" aria-hidden="true"></i><span class="label">Trang cá nhân</span>
+                </a>
+            </div>
+        </div>
+    </section>
+}
+else
+{
+    <div class="nav-group">
+        <p class="nav-group-title">Bạn chưa đăng nhập bằng tài khoản nhân viên.</p>
+        <a class="side-link" href="/Login/Login"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i><span class="label">Đăng nhập</span></a>
+    </div>
+}

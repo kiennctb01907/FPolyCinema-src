@@ -1,0 +1,26 @@
+@model InfoPageVm
+@* Liên hệ (SPEC 3.22-19, UI C11-03): thẻ email hỗ trợ; thẻ từng rạp đang hoạt động gồm địa chỉ, hotline (liên kết gọi), giờ mở cửa, nút "Chỉ đường";
+   liên kết "Câu hỏi thường gặp". Địa chỉ, hotline đọc từ bảng Cinemas; giờ mở cửa từ cấu hình. *@
+@{
+    ViewData["Title"] = "Liên hệ";
+}
+<partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Liên hệ", Description = "Cần hỗ trợ về vé, thanh toán hay tài khoản? Gửi email hoặc gọi hotline của rạp gần bạn.", Crumbs = new() { new("Trang chủ", "/"), new("Liên hệ") } })" />
+<div class="contact-grid">
+    <article class="contact-card" aria-labelledby="ct-email">
+        <h2 id="ct-email"><i class="bi bi-envelope" aria-hidden="true"></i> Email hỗ trợ</h2>
+        <p class="mb-0"><a href="mailto:@SiteInfo.SupportEmail">@SiteInfo.SupportEmail</a></p>
+        <p class="small text-muted mb-0">Ghi rõ mã đơn đặt vé (nếu có) để chúng tôi hỗ trợ nhanh hơn. Xem trước <a href="/faq">Câu hỏi thường gặp</a>.</p>
+        <a class="btn btn-secondary" href="/faq"><i class="bi bi-question-circle" aria-hidden="true"></i>Câu hỏi thường gặp</a>
+    </article>
+    @foreach (var c in Model.Cinemas)
+    {
+        <article class="contact-card" aria-labelledby="ct-@c.Id">
+            <h2 id="ct-@c.Id">@c.Name</h2>
+            <partial name="_CinemaInfo" model="c" />
+            <div class="d-flex flex-wrap gap-2 mt-auto">
+                <a class="btn btn-ghost" href="@c.MapUrl" target="_blank" rel="noopener" aria-label="Chỉ đường tới @c.Name (mở tab mới)"><i class="bi bi-sign-turn-right" aria-hidden="true"></i>Chỉ đường</a>
+                <a class="btn btn-ghost" href="/cinemas/@c.Id"><i class="bi bi-calendar3" aria-hidden="true"></i>Lịch chiếu</a>
+            </div>
+        </article>
+    }
+</div>

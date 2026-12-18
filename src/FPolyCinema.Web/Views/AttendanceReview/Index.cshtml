@@ -1,0 +1,214 @@
+@model AttendanceDayVm
+@* Chấm công trong ngày /ops/attendance (UI A17, SPEC 3.17-09, 3.17-10): mọi ca và lượt chấm công của rạp; sửa giờ, thêm lượt cho người quên,
+   bắt buộc lý do; không sửa lượt của chính mình. Bảng công (UI A17-05, A17-06, SPEC 3.21): cột tính công, duyệt làm thêm, duyệt đề nghị sửa giờ;
+   tháng đã chốt thì chỉ xem. *@
+@{
+    Layout = "_LayoutAdmin";
+    ViewData["Title"] = "Chấm công";
+    ViewData["Crumbs"] = new List<Crumb> { new("Nhân sự"), new("Chấm công") };
+    var closed = Model.MonthClose;
+    int self = Shell.User?.Id ?? 0;
+    string Url(DateTime x) => $"/ops/attendance?cinemaId={Model.Cinema.Id}&date={x:yyyy-MM-dd}";
+    var header = new PageHeaderVm
+    {
+        Title = "Chấm công", Description = $"{Model.Cinema.Name} · ngày vận hành {Fmt.WeekdayDate(Model.Date)} (06:00 đến 06:00 hôm sau)", Crumbs = new() { new("Nhân sự"), new("Chấm công") },
+        Actions = @<text>
+            <a class="btn btn-secondary" href="/ops/attendance/summary?cinemaId=@Model.Cinema.Id&month=@Model.Date.ToString("yyyy-MM")"><i class="bi bi-table" aria-hidden="true"></i>Bảng công tháng</a>
+            @if (closed == null) { <button type="button" class="btn btn-primary" data-attendance-add disabled="@(Model.Staff.Count == 0)"><i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm lượt</button> }
+        </text>,
+    };
+}
+<partial name="_PageHeader" model="header" />
+<form class="filter-bar" method="get" action="/ops/attendance">
+    @if (Model.Cinemas.Count > 1)
+    {
+        <label class="visually-hidden" for="at-cinema">Rạp</label>
+        <select id="at-cinema" name="cinemaId" class="form-select">
+            @foreach (var c in Model.Cinemas) { <option value="@c.Id" selected="@(c.Id == Model.Cinema.Id)">@c.Name</option> }
+        </select>
+    }
+    else
+    {
+        <input type="hidden" name="cinemaId" value="@Model.Cinema.Id" />
+    }
+    <div class="date-nav">
+        <a class="btn btn-ghost btn-sm" href="@Url(Model.Date.AddDays(-1))" aria-label="Ngày trước"><i class="bi bi-chevron-left" aria-hidden="true"></i></a>
+        <div class="date-field">
+            <label class="visually-hidden" for="at-date">Ngày</label>
+            <input id="at-date" type="date" name="date" class="form-control" value="@Model.Date.ToString("yyyy-MM-dd")" /><span class="date-display" aria-hidden="true"></span>
+        </div>
+        <a class="btn btn-ghost btn-sm" href="@Url(Model.Date.AddDays(1))" aria-label="Ngày sau"><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+    </div>
+    <button type="submit" class="btn btn-secondary">Xem</button>
+</form>
+@if (closed != null)
+{
+    <div class="alert-ui tone-info" role="status"><i class="bi bi-lock" aria-hidden="true"></i>
+        <span>Tháng đã chốt: bảng công tháng @Model.Date.ToString("MM/yyyy") được @closed.ClosedBy chốt lúc @Fmt.DateTime(closed.Close.ClosedAt). Muốn sửa, quản lý rạp mở lại tháng ở
+            <a href="/ops/attendance/summary?cinemaId=@Model.Cinema.Id&month=@Model.Date.ToString("yyyy-MM")">Bảng công tháng</a>.</span></div>
+}
+@if (Model.Corrections.Count > 0)
+{
+    <section class="card-ui card-ui-body mb-4" aria-labelledby="corrections-title">
+        <h2 class="card-ui-title" id="corrections-title">Đề nghị sửa giờ chờ duyệt (@Model.Corrections.Count)</h2>
+        <div class="table-wrap">
+            <table class="data-table">
+                <caption class="visually-hidden">Đề nghị sửa giờ chờ duyệt</caption>
+                <thead><tr><th scope="col">Nhân viên</th><th scope="col">Giờ hiện tại</th><th scope="col">Giờ đề nghị</th><th scope="col">Lý do</th><th scope="col">Gửi lúc</th><th scope="col" class="col-actions">Thao tác</th></tr></thead>
+                <tbody>
+                    @foreach (var v in Model.Corrections)
+                    {
+                        var c = v.Correction;
+                        <tr>
+                            <td><span class="cell-main">@v.UserName</span><span class="d-block cell-sub">@(c.AttendanceId == null ? "Báo thiếu lượt" : "Sửa lượt")</span></td>
+                            <td class="num text-nowrap">
+                                @if (v.Current != null) { @Fmt.DateTime(v.Current.In)<span class="d-block cell-sub">tới @(v.Current.Out is DateTime o ? Fmt.DateTime(o) : "chưa có giờ ra")</span> }
+                                else if (v.Shift != null) { <span>Không có lượt</span><span class="d-block cell-sub">ca @Fmt.DateTime(v.Shift.StartAt) – @Fmt.Time(v.Shift.EndAt)</span> }
+                                else { <span class="text-muted">–</span> }
+                            </td>
+                            <td class="num text-nowrap fw-semibold">@Fmt.DateTime(c.ClockInAt)<span class="d-block cell-sub">tới @Fmt.DateTime(c.ClockOutAt)</span></td>
+                            <td>@c.Reason</td>
+                            <td class="num text-nowrap">@Fmt.DateTime(c.CreatedAt)</td>
+                            <td class="col-actions">
+                                @if (c.UserId == self)
+                                {
+                                    <span class="cell-sub">Đề nghị của bạn</span>
+                                }
+                                else
+                                {
+                                    <button type="button" class="btn btn-ghost btn-sm" data-post="/ops/attendance/corrections/@c.Id/approve" data-confirm-title="Duyệt đề nghị của @v.UserName?"
+                                            data-confirm-text="Lượt chấm công được ghi @Fmt.DateTime(c.ClockInAt) – @Fmt.DateTime(c.ClockOutAt), người sửa là bạn; giờ bấm gốc vẫn giữ."
+                                            data-confirm-ok="Duyệt" data-confirm-cancel="Để sau"><i class="bi bi-check2" aria-hidden="true"></i>Duyệt</button>
+                                    <button type="button" class="btn btn-ghost btn-sm" data-leave-note="/ops/attendance/corrections/@c.Id/reject" data-note-title="Từ chối đề nghị · @v.UserName"
+                                            data-note-text="Đề nghị @Fmt.DateTime(c.ClockInAt) – @Fmt.DateTime(c.ClockOutAt). Nhân viên sẽ thấy lý do từ chối." data-note-submit="Từ chối"><i class="bi bi-x-lg" aria-hidden="true"></i>Từ chối</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+@if (Model.FacePending > 0)
+{
+    <div class="alert-ui tone-warning" role="status"><i class="bi bi-person-bounding-box" aria-hidden="true"></i>
+        <span>Có <strong class="num">@Model.FacePending</strong> lượt chấm công khuôn mặt chờ duyệt. <a href="/ops/face-attendance?cinemaId=@Model.Cinema.Id">Mở trang Chấm công khuôn mặt</a></span></div>
+}
+@if (Model.Lines.Count == 0)
+{
+    <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-calendar2-x", Title = "Không có ca hay lượt chấm công nào", Text = "Ngày này rạp chưa xếp ca và chưa ai chấm công." })" />
+}
+else
+{
+    <partial name="_AttendanceTable" model="@(new AttendanceTableVm(Model.Lines, closed == null, false, self))" />
+}
+<p class="small text-muted mt-3">Giờ bấm gốc luôn được giữ; giờ sửa hiện kèm người sửa và lý do. Bạn không sửa được lượt chấm công của chính mình.
+    Tính công tính theo ca (trễ, sớm trong số phút cho phép coi như đúng giờ; không trừ nghỉ giữa ca); phần ở lại sau ca và lượt ngoài lịch là làm thêm, chỉ cộng khi bạn duyệt.</p>
+
+<div class="modal fade" id="attendance-modal" tabindex="-1" aria-labelledby="attendance-title" aria-modal="true" role="dialog">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-antiforgery="true" class="modal-content" method="post" action="/ops/attendance/add" data-api-form autocomplete="off" novalidate>
+            <div class="modal-header"><h2 class="modal-title" id="attendance-title" data-attendance-title>Thêm lượt chấm công</h2></div>
+            <div class="modal-body">
+                <input type="hidden" name="cinemaId" value="@Model.Cinema.Id" />
+                <div class="mb-3" data-attendance-user>
+                    <label class="form-label" for="am-user">Nhân viên <span class="req" aria-hidden="true">*</span></label>
+                    <select id="am-user" name="userId" class="form-select">
+                        @foreach (var u in Model.Staff) { <option value="@u.Id">@u.FullName · @StatusDisplay.RoleLabel(u.Role)</option> }
+                    </select>
+                </div>
+                <div class="form-grid cols-2">
+                    <div>
+                        <label class="form-label" for="am-in">Giờ vào <span class="req" aria-hidden="true">*</span></label>
+                        <div class="date-field"><input id="am-in" type="datetime-local" name="clockInAt" class="form-control" step="60" /><span class="date-display" aria-hidden="true"></span></div>
+                    </div>
+                    <div>
+                        <label class="form-label" for="am-out">Giờ ra</label>
+                        <div class="date-field"><input id="am-out" type="datetime-local" name="clockOutAt" class="form-control" step="60" /><span class="date-display" aria-hidden="true"></span></div>
+                    </div>
+                    <div class="span-2">
+                        <label class="form-label" for="am-reason">Lý do <span class="req" aria-hidden="true">*</span></label>
+                        <textarea id="am-reason" name="reason" class="form-control" rows="2" maxlength="300" placeholder="Ví dụ: quên bấm ra ca, camera xác nhận rời quầy lúc 22:10"></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Đóng</button>
+                <button type="submit" class="btn btn-primary"><i class="bi bi-check2" aria-hidden="true"></i>Lưu</button>
+            </div>
+        </form>
+    </div>
+</div>
+<div class="modal fade" id="breaks-modal" tabindex="-1" aria-labelledby="breaks-title" aria-modal="true" role="dialog">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-antiforgery="true" class="modal-content" method="post" action="/ops/attendance" data-api-form autocomplete="off" novalidate>
+            <div class="modal-header"><h2 class="modal-title" id="breaks-title">Nghỉ giữa giờ</h2></div>
+            <div class="modal-body">
+                <p data-breaks-text></p>
+                <ul class="ops-list mb-3" data-breaks-list></ul>
+                <p class="text-muted small" data-breaks-empty hidden>Lượt này chưa có lần nghỉ nào.</p>
+                <p class="small text-muted">Nhân viên quên bấm thì thêm lần nghỉ nằm trong lượt, không chồng lần khác. Giờ nghỉ vẫn tính công; lượt từ 6 giờ cần một lần nghỉ liên tục 30 phút (45 phút khi làm ban đêm).</p>
+                <div class="form-grid cols-2">
+                    <div>
+                        <label class="form-label" for="br-start">Bắt đầu nghỉ <span class="req" aria-hidden="true">*</span></label>
+                        <div class="date-field"><input id="br-start" type="datetime-local" name="startAt" class="form-control" step="60" /><span class="date-display" aria-hidden="true"></span></div>
+                    </div>
+                    <div>
+                        <label class="form-label" for="br-end">Kết thúc nghỉ <span class="req" aria-hidden="true">*</span></label>
+                        <div class="date-field"><input id="br-end" type="datetime-local" name="endAt" class="form-control" step="60" /><span class="date-display" aria-hidden="true"></span></div>
+                    </div>
+                    <div class="span-2">
+                        <label class="form-label" for="br-reason">Lý do <span class="req" aria-hidden="true">*</span></label>
+                        <textarea id="br-reason" name="reason" class="form-control" rows="2" maxlength="300" placeholder="Ví dụ: quên bấm nghỉ, camera xác nhận rời quầy 12:00–12:30"></textarea>
+                        <div class="form-text">Dùng cho cả thêm và xóa lần nghỉ; ghi vào nhật ký thao tác.</div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Đóng</button>
+                <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm lần nghỉ</button>
+            </div>
+        </form>
+    </div>
+</div>
+<div class="modal fade" id="extra-modal" tabindex="-1" aria-labelledby="extra-title" aria-modal="true" role="dialog">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-antiforgery="true" class="modal-content" method="post" action="/ops/attendance" data-api-form autocomplete="off" novalidate>
+            <div class="modal-header"><h2 class="modal-title" id="extra-title">Duyệt làm thêm</h2></div>
+            <div class="modal-body">
+                <p data-extra-text></p>
+                <div class="mb-3">
+                    <label class="form-label" for="ex-minutes">Số phút được tính <span class="req" aria-hidden="true">*</span></label>
+                    <input id="ex-minutes" type="number" name="minutes" class="form-control" min="0" step="1" inputmode="numeric" />
+                    <div class="form-text">0 là không tính làm thêm cho lượt này.</div>
+                </div>
+                <label class="form-label" for="ex-reason">Lý do <span class="req" aria-hidden="true">*</span></label>
+                <textarea id="ex-reason" name="reason" class="form-control" rows="2" maxlength="300" placeholder="Ví dụ: ở lại hỗ trợ suất chiếu muộn theo yêu cầu quản lý ca"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Đóng</button>
+                <button type="submit" class="btn btn-primary"><i class="bi bi-check2" aria-hidden="true"></i>Duyệt</button>
+            </div>
+        </form>
+    </div>
+</div>
+<div class="modal fade" id="leave-note-modal" tabindex="-1" aria-labelledby="correction-note-title" aria-modal="true" role="dialog">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-antiforgery="true" class="modal-content" method="post" action="/ops/attendance" data-api-form autocomplete="off" novalidate>
+            <div class="modal-header"><h2 class="modal-title" id="correction-note-title" data-note-title>Lý do</h2></div>
+            <div class="modal-body">
+                <p data-note-text></p>
+                <label class="form-label" for="cn-note">Lý do <span class="req" aria-hidden="true">*</span></label>
+                <textarea id="cn-note" name="note" class="form-control" rows="3" maxlength="300" placeholder="Từ 5 đến 300 ký tự; nhân viên sẽ thấy lý do này"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Đóng</button>
+                <button type="submit" class="btn btn-danger" data-note-submit>Xác nhận</button>
+            </div>
+        </form>
+    </div>
+</div>
+@section Scripts {
+    <script src="~/js/pages/staff.js" asp-append-version="true"></script>
+}

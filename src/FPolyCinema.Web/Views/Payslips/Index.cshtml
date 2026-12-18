@@ -1,0 +1,54 @@
+@model PayslipListVm
+@* Phiếu lương của tôi /pos/payslips và /pos/payslips/{runId} (UI P14, SPEC 3.26-13): danh sách tháng đã chốt lương, phiếu của tháng chọn. *@
+@{
+    Layout = "_LayoutPos";
+    var current = Model.Current;
+    ViewData["Title"] = current == null ? "Phiếu lương" : $"Phiếu lương tháng {current.Run.Month:MM/yyyy}";
+    var crumbs = new List<Crumb> { new("Chấm công", "/pos/attendance"), current == null ? new("Phiếu lương") : new("Phiếu lương", "/pos/payslips") };
+    if (current != null) crumbs.Add(new($"Tháng {current.Run.Month:MM/yyyy}"));
+}
+<div class="pos-scroll">
+    <partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Phiếu lương", Description = "Chỉ có các tháng quản lý rạp đã chốt bảng lương. Mọi số là lương tạm tính.", Crumbs = crumbs })" />
+    @if (Model.Slips.Count == 0)
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-wallet2", Title = "Chưa có bảng lương nào được chốt", Text = "Khi quản lý rạp chốt bảng lương tháng, phiếu của bạn hiện ở đây." })" />
+    }
+    else
+    {
+        <div class="row g-4">
+            <div class="col-12 col-lg-4 payslip-aside">
+                <section class="card-ui card-ui-body" aria-labelledby="ps-months">
+                    <h2 class="card-ui-title" id="ps-months">Các tháng</h2>
+                    <ul class="payslip-months">
+                        @foreach (var s in Model.Slips)
+                        {
+                            <li><a href="/pos/payslips/@s.Run.Id" aria-current="@(current?.Run.Id == s.Run.Id ? "page" : null)">
+                                <span><span class="cell-main">Tháng @s.Run.Month.ToString("MM/yyyy")</span><span class="d-block cell-sub">@s.CinemaName</span></span>
+                                <span class="num fw-semibold">@Fmt.Money(s.Net)</span></a></li>
+                        }
+                    </ul>
+                </section>
+            </div>
+            <div class="col-12 col-lg-8">
+                @if (current == null)
+                {
+                    <section class="card-ui card-ui-body">
+                        <p class="text-muted mb-0">Chọn một tháng để xem phiếu lương.</p>
+                    </section>
+                }
+                else
+                {
+                    <section class="card-ui card-ui-body payslip-print">
+                        <div class="d-flex justify-content-end no-print mb-2">
+                            <button type="button" class="btn btn-secondary" data-print><i class="bi bi-printer" aria-hidden="true"></i>In phiếu</button>
+                        </div>
+                        <partial name="_Payslip" model="current" />
+                    </section>
+                }
+            </div>
+        </div>
+    }
+</div>
+@section Scripts {
+    <script src="~/js/pages/payroll.js" asp-append-version="true"></script>
+}

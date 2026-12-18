@@ -1,0 +1,31 @@
+@model GenreListVm
+@* A14. Danh sách thể loại phim theo mẫu A2: _PageHeader, thanh lọc, bảng dữ liệu, phân trang, trạng thái rỗng. *@
+@{
+    Layout = "_LayoutAdmin";
+    ViewData["Title"] = "Thể loại phim";
+    ViewData["Crumbs"] = new List<Crumb> { new("Phim và lịch chiếu"), new("Thể loại phim") };
+    var header = new PageHeaderVm
+    {
+        Title = "Thể loại phim",
+        Description = "Nhóm các phim theo nội dung. Thể loại hiện ở hồ sơ phim và trên web khách.",
+        Crumbs = new() { new("Phim và lịch chiếu"), new("Thể loại phim") },
+    };
+    if (Model.CanManage)
+    {
+        header.Actions = @<a class="btn btn-primary" href="/admin/genres/create"><i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm thể loại</a>;
+    }
+    var filter = new FilterBarVm
+    {
+        SearchValue = Model.Query, SearchLabel = "Tìm theo tên", SearchPlaceholder = "Ví dụ: Hành động",
+        Selects = new() { new FilterSelect("status", "Trạng thái", new List<(string, string)> { ("active", "Đang hoạt động"), ("inactive", "Ngưng") }, Model.Status) },
+        HasFilter = Model.HasFilter, ClearUrl = "/admin/genres",
+    };
+}
+<partial name="_PageHeader" model="header" />
+<partial name="_FilterBar" model="filter" />
+<div data-region data-url="@QueryUrl.Current(Context.Request)">
+    <partial name="_TableSkeleton" model="@("category")" />
+    <div data-region-content>
+        <partial name="_Table" model="Model" />
+    </div>
+</div>

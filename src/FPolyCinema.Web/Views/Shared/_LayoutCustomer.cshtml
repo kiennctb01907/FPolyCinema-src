@@ -1,0 +1,169 @@
+@* _LayoutCustomer (theme cinema, UI mục 4, C11-04): header dính 64px kính mờ; menu Phim, Rạp, Lịch chiếu, Bắp nước, Ưu đãi; ô chọn rạp; tài khoản;
+   điện thoại dùng offcanvas; nội dung trong container-xl (từ 1600px rộng 1440px, UI U4-18), trang có section Hero thì hero nằm ngoài container; footer gọn (UI U4-17): cột thương hiệu và email, rạp nhóm theo tỉnh/thành (liên kết trang rạp), nhóm Hỗ trợ (câu hỏi thường gặp, liên hệ, quyền lợi thành viên),
+   nhóm Chính sách (điều khoản sử dụng, điều khoản giao dịch, chính sách hủy vé, bảo vệ dữ liệu cá nhân) (SPEC 3.22-21).
+   ViewData["Chrome"] = "auth" (trang đăng nhập chia đôi) hoặc "bare" (đổi mật khẩu bắt buộc: chỉ có form và nút Đăng xuất). *@
+@inject FPolyCinema.Web.Infrastructure.DiscoveryOptions Discovery
+@{
+    var chrome = ViewData["Chrome"] as string;
+    var demo = Shell.DemoEnabled && chrome != "bare";
+    var menu = new[] { ("Phim", "bi-film", "/movies"), ("Rạp", "bi-geo-alt", "/cinemas"), ("Lịch chiếu", "bi-calendar3", "/showtimes"), ("Bắp nước", "bi-cup-straw", "/menu"), ("Ưu đãi", "bi-gift", "/#uu-dai") };
+    var path = Context.Request.Path.Value ?? "/";
+    bool Active(string href) => href != "/#uu-dai" && path.StartsWith(href, StringComparison.OrdinalIgnoreCase);
+}
+<!DOCTYPE html>
+<html lang="vi" data-theme="cinema" data-bs-theme="dark">
+<head>
+    <partial name="_Head" />
+    @* Thời gian chờ lấy vị trí (Discovery:GeoTimeoutSeconds, SPEC 3.23-04) cho discovery.js *@
+    <meta name="geo-timeout" content="@Discovery.GeoTimeoutSeconds" />
+</head>
+<body class="@(demo ? "has-demo-bar" : null)">
+    <a class="visually-hidden-focusable" href="#main">Bỏ qua tới nội dung chính</a>
+    @if (chrome == "auth")
+    {
+        <main id="main">@RenderBody()</main>
+    }
+    else if (chrome == "bare")
+    {
+        <div class="bare-shell">
+            <header class="bare-header">
+                <partial name="_Logo" model="@("/Login/ChangePassword")" />
+                <form asp-antiforgery="true" method="post" action="/Login/Logout">
+                    <button type="submit" class="btn btn-secondary"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Đăng xuất</button>
+                </form>
+            </header>
+            <main id="main" class="bare-main">@RenderBody()</main>
+        </div>
+    }
+    else
+    {
+        <header class="site-header">
+            <div class="container-xl">
+                <partial name="_Logo" model="@("/")" />
+                <nav class="d-none d-xl-block" aria-label="Menu chính">
+                    <ul class="site-nav">
+                        @foreach (var (label, icon, href) in menu)
+                        {
+                            <li><a class="nav-link @(Active(href) ? "active" : null)" href="@href" aria-current="@(Active(href) ? "page" : null)"><i class="bi @icon" aria-hidden="true"></i>@label</a></li>
+                        }
+                    </ul>
+                </nav>
+                <div class="header-tools">
+                    <div class="d-none d-md-block"><partial name="_CinemaPicker" /></div>
+                    <div class="d-none d-xl-block"><partial name="_UserMenu" /></div>
+                    @if (Shell.User == null)
+                    {
+                        <a class="btn btn-primary d-none d-sm-inline-flex" href="/Login/Register">Đăng ký</a>
+                    }
+                    <button type="button" class="btn btn-ghost btn-icon d-xl-none" data-bs-toggle="offcanvas" data-bs-target="#site-menu" aria-controls="site-menu" aria-label="Mở menu">
+                        <i class="bi bi-list" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+        <div class="offcanvas offcanvas-end" tabindex="-1" id="site-menu" aria-labelledby="site-menu-title" data-theme="cinema" data-bs-theme="dark">
+            <div class="offcanvas-header">
+                <h2 class="offcanvas-title h5" id="site-menu-title">Menu</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Đóng menu"></button>
+            </div>
+            <div class="offcanvas-body d-flex flex-column gap-4">
+                <ul class="site-nav">
+                    @foreach (var (label, icon, href) in menu)
+                    {
+                        <li><a class="nav-link @(Active(href) ? "active" : null)" href="@href"><i class="bi @icon" aria-hidden="true"></i>@label</a></li>
+                    }
+                </ul>
+                @{ ViewData["PickerId"] = "mobile"; }
+                <partial name="_CinemaPicker" />
+                @if (Shell.User == null)
+                {
+                    <div class="d-flex gap-2">
+                        <a class="btn btn-secondary flex-fill" href="/Login/Login">Đăng nhập</a>
+                        <a class="btn btn-primary flex-fill" href="/Login/Register">Đăng ký</a>
+                    </div>
+                }
+                else
+                {
+                    <partial name="_UserMenu" />
+                }
+            </div>
+        </div>
+        @* Trang có section Hero (trang chủ, UI C1-02): hero tràn hết chiều ngang, đặt ngoài container *@
+        <main id="main" class="site-main @(IsSectionDefined("Hero") ? "has-hero" : null)">
+            @await RenderSectionAsync("Hero", required: false)
+            <div class="container-xl">@RenderBody()</div>
+        </main>
+        <footer class="site-footer">
+            <div class="container-xl">
+                @* UI U4-17: footer gọn – cột thương hiệu và liên hệ; rạp nhóm theo tỉnh/thành, mỗi rạp là liên kết tới trang rạp (địa chỉ, điện thoại xem ở đó);
+                   nhóm Hỗ trợ, Khám phá, Chính sách (SPEC 3.22-21, UI C12-04) *@
+                <div class="row g-4">
+                    <div class="col-12 col-lg-4">
+                        <partial name="_Logo" model="@("/")" />
+                        <p class="footer-about">Chuỗi rạp chiếu phim với @Shell.Cinema.Cinemas.Count rạp ở @Shell.Cinema.Cinemas.Select(c => c.City).Where(x => !string.IsNullOrEmpty(x)).Distinct().Count() tỉnh/thành. Đặt vé online, chọn ghế đẹp bằng AI và nhận bắp nước ngay khi tới rạp.</p>
+                        <ul class="footer-contact">
+                            <li><i class="bi bi-envelope" aria-hidden="true"></i> <a href="mailto:@SiteInfo.SupportEmail">@SiteInfo.SupportEmail</a></li>
+                            <li><i class="bi bi-telephone" aria-hidden="true"></i> <a href="/cinemas">Số điện thoại từng rạp</a></li>
+                        </ul>
+                    </div>
+                    <div class="col-12 col-md-6 col-lg-3">
+                        <h2>Hệ thống rạp</h2>
+                        <ul>
+                            @foreach (var city in Shell.Cinema.Cinemas.GroupBy(c => string.IsNullOrEmpty(c.City) ? "Khác" : c.City))
+                            {
+                                var shortNames = city.Select(c => (c.Id, Name: c.Name.Replace(SiteInfo.BrandName + " ", ""))).ToList();
+                                if (shortNames.Count == 1 && shortNames[0].Name == city.Key)
+                                {
+                                    <li><a class="footer-city" href="/cinemas/@shortNames[0].Id">@city.Key</a></li>
+                                }
+                                else
+                                {
+                                    <li><span class="footer-city">@city.Key</span> <span class="footer-cinemas">@foreach (var c in shortNames) { <a href="/cinemas/@c.Id">@c.Name</a> }</span></li>
+                                }
+                            }
+                        </ul>
+                    </div>
+                    <div class="col-6 col-md-3 col-lg-2">
+                        <h2>Hỗ trợ</h2>
+                        <ul>
+                            <li><a href="/faq">Câu hỏi thường gặp</a></li>
+                            <li><a href="/contact">Liên hệ</a></li>
+                            <li><a href="/membership">Quyền lợi thành viên</a></li>
+                        </ul>
+                        <h2 class="mt-4">Khám phá</h2>
+                        <ul>
+                            <li><a href="/box-office">Xếp hạng phòng vé</a></li>
+                            <li><a href="/people">Nghệ sĩ</a></li>
+                            <li><a href="/cinemas">Rạp gần bạn</a></li>
+                        </ul>
+                    </div>
+                    <div class="col-6 col-md-3 col-lg-3">
+                        <h2>Chính sách</h2>
+                        <ul>
+                            <li><a href="/policies/terms">Điều khoản sử dụng</a></li>
+                            <li><a href="/policies/transactions">Điều khoản giao dịch</a></li>
+                            <li><a href="/policies/cancellation">Chính sách hủy vé</a></li>
+                            <li><a href="/policies/privacy">Chính sách bảo vệ dữ liệu cá nhân</a></li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="footer-bottom d-flex flex-wrap justify-content-between gap-2">
+                    <span>FPoly Cinema – đồ án môn Dự án .NET 1, FPT Polytechnic.</span>
+                    <span>Phân loại phim theo Thông tư 05/2023/TT-BVHTTDL; giờ chiếu cho trẻ em theo Nghị định 131/2022/NĐ-CP.</span>
+                </div>
+            </div>
+        </footer>
+    }
+    @if (demo)
+    {
+        <partial name="_DemoBar" />
+    }
+    <partial name="_Scripts" />
+    <script src="~/js/discovery.js" asp-append-version="true"></script>
+    @if (chrome == null)
+    {
+        <partial name="_AssistantWidget" />
+    }
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

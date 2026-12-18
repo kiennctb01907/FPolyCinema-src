@@ -1,0 +1,82 @@
+@model VoucherListVm
+@using FPolyCinema.Web.Domain.Rules
+@* Bảng voucher (UI A11-01): ưu đãi, đơn tối thiểu, hiệu lực, lượt dùng, nguồn, tình trạng, công tắc bật tắt, xem, sửa, xóa. *@
+@if (Model.Result.Total == 0)
+{
+    if (Model.HasFilter)
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-search", Title = "Không có voucher nào phù hợp", Text = "Thử đổi mã cần tìm hoặc bỏ bớt bộ lọc.", ActionLabel = "Xóa bộ lọc", ActionUrl = "/admin/vouchers", ActionIcon = "bi-funnel" })" />
+    }
+    else
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-ticket-detailed", Title = "Chưa có voucher nào", Text = "Tạo voucher khuyến mãi để khách nhập mã khi đặt vé hoặc mua tại quầy.", ActionLabel = "Tạo voucher", ActionUrl = "/admin/vouchers/create", ActionIcon = "bi-plus-lg" })" />
+    }
+}
+else
+{
+    <div class="table-wrap">
+        <table class="data-table">
+            <caption class="visually-hidden">Danh sách voucher</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Mã</th>
+                    <th scope="col">Ưu đãi</th>
+                    <th scope="col" class="col-opt">Hiệu lực</th>
+                    <th scope="col" class="num">Lượt dùng</th>
+                    <th scope="col" class="col-opt">Nguồn</th>
+                    <th scope="col">Tình trạng</th>
+                    <th scope="col" class="col-actions">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var v in Model.Result.Items)
+                {
+                    var st = VoucherText.StatusLabel(VoucherAdminRules.Status(v, Model.Now));
+                    var editable = VoucherAdminRules.Editable(v);
+                    <tr>
+                        <td class="cell-title">
+                            <a class="cell-main promo-code text-nowrap" href="/admin/vouchers/@v.Id">@v.Code</a>
+                        </td>
+                        <td data-label="Ưu đãi">
+                            @VoucherText.Title(v)
+                            <div class="cell-sub">@(v.MinBillAmount > 0 ? $"Đơn từ {Fmt.Money(v.MinBillAmount)}" : "Không yêu cầu đơn tối thiểu")</div>
+                        </td>
+                        <td class="col-opt num" data-label="Hiệu lực">@Fmt.Date(v.ValidFrom) – @Fmt.Date(v.ValidUntil)</td>
+                        <td class="num" data-label="Lượt dùng">@Fmt.Number(v.UsedCount)/@Fmt.Number(v.UsageLimit)</td>
+                        <td class="col-opt" data-label="Nguồn"><span class="outline-badge">@VoucherText.SourceLabel(v.Source)</span></td>
+                        <td data-label="Tình trạng">
+                            <span class="status-badge badge-wrap tone-@st.Tone">@st.Label</span>
+                            <label class="form-check form-switch active-switch mt-1">
+                                <input class="form-check-input" type="checkbox" role="switch" checked="@v.Active" data-active-url="/admin/vouchers/@v.Id/set-active"
+                                       data-on-done="Đã bật voucher @v.Code" data-off-done="Đã tắt voucher @v.Code" aria-label="Bật voucher @v.Code" />
+                                <span data-active-label>@StatusDisplay.Of(StatusDisplay.Active, v.Active).Label</span>
+                            </label>
+                        </td>
+                        <td class="col-actions">
+                            <a class="btn btn-ghost btn-icon btn-sm" href="/admin/vouchers/@v.Id" aria-label="Xem voucher @v.Code" data-bs-toggle="tooltip" title="Xem chi tiết"><i class="bi bi-eye" aria-hidden="true"></i></a>
+                            @if (editable)
+                            {
+                                <a class="btn btn-ghost btn-icon btn-sm" href="/admin/vouchers/@v.Id/edit" aria-label="Sửa voucher @v.Code" data-bs-toggle="tooltip" title="Sửa"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                            }
+                            else
+                            {
+                                <span class="d-inline-block" tabindex="0" data-bs-toggle="tooltip" title="Voucher bồi thường, doanh nghiệp và sinh nhật được tạo tự động nên chỉ bật hoặc tắt được.">
+                                    <button type="button" class="btn btn-ghost btn-icon btn-sm" disabled aria-label="Không sửa được voucher @v.Code"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                                </span>
+                            }
+                            @if (VoucherAdminRules.Deletable(v))
+                            {
+                                <button type="button" class="btn btn-ghost btn-icon btn-sm" aria-label="Xóa voucher @v.Code" data-bs-toggle="tooltip" title="Xóa"
+                                        data-name="@v.Code" data-check-url="/admin/vouchers/@v.Id/delete-check" data-delete-url="/admin/vouchers/@v.Id/delete"
+                                        data-deactivate-url="/admin/vouchers/@v.Id/set-active" data-deactivate-text="Tắt voucher" data-deactivate-done="Đã tắt voucher @v.Code">
+                                    <i class="bi bi-trash" aria-hidden="true"></i>
+                                </button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Pagination" model="@(new PaginationVm { Page = Model.Result.Page, PageCount = Model.Result.PageCount, Label = Model.Result.Label, UrlFor = p => QueryUrl.With(Context.Request, "page", p == 1 ? null : p.ToString()) })" />
+}

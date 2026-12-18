@@ -1,0 +1,36 @@
+@model InfoPageVm
+@* Chính sách hủy vé (UI C11-01): điều kiện tự hủy, hoàn tiền, suất bị hủy do sự cố; số liệu đọc từ cấu hình. *@
+@{
+    ViewData["Title"] = "Chính sách hủy vé";
+    var r = Model.Rules;
+    var hours = r.SelfCancelMinMinutesBeforeStart / 60.0;
+    var toc = new PolicyTocVm(new() { ("dieu-kien", "Khi nào bạn tự hủy được vé"), ("cach-huy", "Cách hủy vé"), ("hoan-tien", "Hoàn tiền"), ("su-co", "Suất chiếu bị hủy do sự cố") });
+}
+<partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Chính sách hủy vé", Description = "Điều kiện để bạn tự hủy vé đã mua online và cách hoàn tiền.", Crumbs = new() { new("Trang chủ", "/"), new("Chính sách hủy vé") } })" />
+<partial name="_PolicyUpdated" />
+<div class="policy-layout">
+    <partial name="_PolicyToc" model="toc" />
+    <article class="policy prose">
+        <section id="dieu-kien">
+            <h2>Khi nào bạn tự hủy được vé</h2>
+            <ul>
+                <li>Vé mua online bằng tài khoản của bạn và đã thanh toán (vé doanh nghiệp không tự hủy được).</li>
+                <li>Hủy trước giờ chiếu ít nhất <span class="num">@Fmt.Duration(r.SelfCancelMinMinutesBeforeStart)</span> (<span class="num">@hours.ToString("0.#", Fmt.Vi)</span> tiếng).</li>
+                <li>Chưa có ghế nào vào cửa, và bắp nước chưa bắt đầu làm.</li>
+                <li>Tối đa <span class="num">@r.SelfCancelMaxPerMonth</span> lần mỗi tháng dương lịch, tính theo giờ Việt Nam.</li>
+            </ul>
+        </section>
+        <section id="cach-huy">
+            <h2>Cách hủy vé</h2>
+            <p>Bạn mở vé điện tử từ email xác nhận hoặc từ tab Vé của tôi trong trang Tài khoản, bấm "Hủy vé" và xác nhận. Vé đã hủy không dùng để vào phòng được nữa.</p>
+        </section>
+        <section id="hoan-tien">
+            <h2>Hoàn tiền</h2>
+            <p>Toàn bộ số tiền đã trả được hoàn vào Ví FPoly của bạn ngay khi hủy thành công. Voucher và điểm đã dùng cho hóa đơn được trả lại; điểm đã cộng cho hóa đơn sẽ được thu hồi.</p>
+        </section>
+        <section id="su-co">
+            <h2>Suất chiếu bị hủy do sự cố</h2>
+            <p>Nếu rạp phải hủy suất do sự cố, bạn được hoàn toàn bộ số đã trả theo phương thức gốc và nhận voucher bồi thường trị giá <span class="money">@Fmt.Money(r.CompensationVoucherAmount)</span>, dùng trong <span class="num">@r.CompensationVoucherValidDays</span> ngày.</p>
+        </section>
+    </article>
+</div>

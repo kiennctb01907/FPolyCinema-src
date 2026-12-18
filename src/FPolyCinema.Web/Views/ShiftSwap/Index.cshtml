@@ -1,0 +1,163 @@
+@model MySwapsVm
+@* Đổi ca của nhân viên /pos/shift-swaps (UI P11, SPEC 3.19-01..06, 3.19-11): ca của tôi sắp tới kèm nút Đổi ca, yêu cầu chờ tôi trả lời,
+   ca đồng nghiệp đăng cho người nhận, bảng yêu cầu của tôi. Kết quả kiểm từng yêu cầu do máy chủ tính sẵn; máy chủ kiểm lại khi bấm. *@
+@{
+    Layout = "_LayoutPos";
+    ViewData["Title"] = "Đổi ca";
+    var d = Model.Data;
+    string ShiftText(DateTime start, DateTime end) => $"{Fmt.WeekdayDate(start)} {Fmt.Time(start)}–{Fmt.Time(end)}";
+}
+<div class="pos-scroll">
+    <partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Đổi ca", Description = "Nhường ca, đổi chéo hoặc đăng ca cho đồng nghiệp cùng rạp; lịch chỉ đổi sau khi quản lý rạp duyệt", Crumbs = new() { new Crumb("Đổi ca") } })" />
+    @if (!d.HasCinema)
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-arrow-left-right", Title = "Chức năng dành cho nhân viên của một rạp", Text = "Quản lý toàn chuỗi xếp lịch trực tiếp ở trang Lịch làm việc và duyệt đổi ca ở trang Đổi ca của rạp." })" />
+    }
+    else
+    {
+        <div class="row g-4">
+            <div class="col-12 col-xl-6">
+                <section class="card-ui card-ui-body" aria-labelledby="sw-mine-shifts">
+                    <h2 class="card-ui-title" id="sw-mine-shifts">Ca của tôi sắp tới</h2>
+                    @if (d.Shifts.Count == 0)
+                    {
+                        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-calendar-week", Title = "Chưa có ca nào", Text = $"Ca được xếp trong {ShiftSwapService.UpcomingDays} ngày tới sẽ hiện ở đây." })" />
+                    }
+                    else
+                    {
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <caption class="visually-hidden">Ca của tôi sắp tới</caption>
+                                <thead><tr><th scope="col">Ca</th><th scope="col">Vị trí</th><th scope="col">Đổi ca</th></tr></thead>
+                                <tbody>
+                                    @foreach (var s in d.Shifts)
+                                    {
+                                        var text = ShiftText(s.Slot.StartAt, s.Slot.EndAt);
+                                        var pos = StatusDisplay.Of(StatusDisplay.Positions, s.Slot.Position).Label;
+                                        <tr>
+                                            <th scope="row" class="num">@text</th>
+                                            <td>@pos</td>
+                                            <td>
+                                                @if (s.Pending != null)
+                                                {
+                                                    <partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.ShiftSwapStatuses, s.Pending.Status))" />
+                                                }
+                                                else if (s.Problems.Count == 0)
+                                                {
+                                                    <button type="button" class="btn btn-secondary btn-sm" data-swap-new="@s.Slot.Id" data-swap-shift="@text · @pos"><i class="bi bi-arrow-left-right" aria-hidden="true"></i>Đổi ca</button>
+                                                }
+                                                else
+                                                {
+                                                    <span class="small text-muted">@string.Join(" ", s.Problems)</span>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    <p class="small text-muted mt-3 mb-0">Yêu cầu phải xong trước giờ vào ca ít nhất @d.CutoffHours giờ, quá hạn thì tự hết hạn. Người nhận ca được kiểm đủ quy tắc xếp lịch (trùng giờ, tổng giờ ngày, nghỉ 12 giờ giữa hai ngày, ngày nghỉ đã duyệt).</p>
+                </section>
+            </div>
+            <div class="col-12 col-xl-6">
+                <section class="card-ui card-ui-body mb-4" aria-labelledby="sw-incoming">
+                    <h2 class="card-ui-title" id="sw-incoming">Chờ tôi trả lời <span class="text-muted num">(@d.Incoming.Count)</span></h2>
+                    @if (d.Incoming.Count == 0)
+                    {
+                        <p class="text-muted mb-0">Không có yêu cầu nào gửi tới bạn.</p>
+                    }
+                    @foreach (var c in d.Incoming)
+                    {
+                        <partial name="_SwapOffer" model="@(new SwapOfferVm(c, false))" />
+                    }
+                </section>
+                <section class="card-ui card-ui-body" aria-labelledby="sw-open">
+                    <h2 class="card-ui-title" id="sw-open">Ca đăng cho người nhận <span class="text-muted num">(@d.Open.Count)</span></h2>
+                    @if (d.Open.Count == 0)
+                    {
+                        <p class="text-muted mb-0">Chưa có đồng nghiệp nào đăng ca.</p>
+                    }
+                    @foreach (var c in d.Open)
+                    {
+                        <partial name="_SwapOffer" model="@(new SwapOfferVm(c, true))" />
+                    }
+                </section>
+            </div>
+            <div class="col-12">
+                <section class="card-ui card-ui-body" aria-labelledby="sw-history">
+                    <h2 class="card-ui-title" id="sw-history">Yêu cầu của tôi</h2>
+                    @if (d.Mine.Count == 0)
+                    {
+                        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-arrow-left-right", Title = "Chưa có yêu cầu đổi ca", Text = $"Yêu cầu bạn tạo hoặc đã trả lời trong {ShiftSwapService.HistoryDays} ngày gần đây sẽ hiện ở đây." })" />
+                    }
+                    else
+                    {
+                        <partial name="_SwapTable" model="@(new SwapTableVm(d.Mine, false, true, Model.SelfId))" />
+                    }
+                </section>
+            </div>
+        </div>
+
+        <div class="modal fade" id="swap-modal" tabindex="-1" aria-labelledby="swap-title" aria-modal="true" role="dialog">
+            <div class="modal-dialog modal-dialog-centered">
+                <form asp-antiforgery="true" class="modal-content" method="post" action="/pos/shift-swaps" data-api-form autocomplete="off" novalidate>
+                    <div class="modal-header"><h2 class="modal-title" id="swap-title">Đổi ca</h2></div>
+                    <div class="modal-body">
+                        <div class="alert-ui tone-danger" role="alert" data-form-reasons hidden><i class="bi bi-x-octagon" aria-hidden="true"></i><ul class="mb-0 ps-3"></ul></div>
+                        <input type="hidden" name="shiftId" />
+                        <p class="mb-3"><span class="text-muted">Ca của bạn:</span> <strong class="num" data-swap-shift-text></strong></p>
+                        <div class="form-grid">
+                            <div>
+                                <label class="form-label" for="sw-kind">Kiểu <span class="req" aria-hidden="true">*</span></label>
+                                <select id="sw-kind" name="kind" class="form-select" data-swap-kind aria-describedby="sw-kind-help">
+                                    @foreach (var k in ShiftSwapKind.All) { <option value="@k">@StatusDisplay.Of(StatusDisplay.ShiftSwapKinds, k).Label</option> }
+                                </select>
+                                <div class="form-text" id="sw-kind-help" data-swap-kind-help></div>
+                            </div>
+                            <div data-swap-target-group>
+                                <label class="form-label" for="sw-target">Người nhận <span class="req" aria-hidden="true">*</span></label>
+                                <select id="sw-target" name="targetUserId" class="form-select" data-swap-target>
+                                    <option value="">Chọn đồng nghiệp</option>
+                                    @foreach (var p in d.Peers) { <option value="@p.Id">@p.FullName · @StatusDisplay.RoleLabel(p.Role)</option> }
+                                </select>
+                            </div>
+                            <div data-swap-target-shift-group hidden>
+                                <label class="form-label" for="sw-target-shift">Ca của người nhận <span class="req" aria-hidden="true">*</span></label>
+                                <select id="sw-target-shift" name="targetShiftId" class="form-select" data-swap-target-shift>
+                                    <option value="">Chọn ca bạn nhận lại</option>
+                                    @foreach (var p in d.Peers)
+                                    {
+                                        foreach (var s in p.Shifts)
+                                        {
+                                            <option value="@s.Id" data-user="@p.Id">@ShiftText(s.StartAt, s.EndAt) · @StatusDisplay.Of(StatusDisplay.Positions, s.Position).Label</option>
+                                        }
+                                    }
+                                </select>
+                                <div class="form-text" data-swap-no-shift hidden>Người này chưa có ca nào còn đổi được trong @ShiftSwapService.UpcomingDays ngày tới.</div>
+                            </div>
+                            <div>
+                                <label class="form-label" for="sw-reason">Lý do</label>
+                                <textarea id="sw-reason" name="reason" class="form-control" rows="2" maxlength="300" placeholder="Ví dụ: có lịch thi buổi chiều"></textarea>
+                            </div>
+                            <div data-consent-box hidden>
+                                <label class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="overtimeConsent" value="true" />
+                                    <span>Tôi đồng ý làm thêm</span>
+                                </label>
+                                <div class="field-validation-valid small" data-valmsg-for="overtimeConsent"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Đóng</button>
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-send" aria-hidden="true"></i>Gửi yêu cầu</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    }
+</div>
+@section Scripts {
+    <script src="~/js/pages/staff.js" asp-append-version="true"></script>
+}

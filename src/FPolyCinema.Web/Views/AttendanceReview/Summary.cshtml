@@ -1,0 +1,154 @@
+@model AttendanceSummaryVm
+@* Bảng công tháng /ops/attendance/summary (UI A17-02, A17-07, SPEC 3.17-11, 3.21-03, 3.21-07, 3.21-08): số ca, giờ theo lịch, giờ có mặt,
+   giờ tính công, làm thêm, đi muộn, về sớm, vắng, quên ra ca, ngoài lịch, xác nhận; chốt và mở lại tháng; xuất CSV. Không tính lương. *@
+@{
+    Layout = "_LayoutAdmin";
+    ViewData["Title"] = "Bảng công tháng";
+    ViewData["Crumbs"] = new List<Crumb> { new("Nhân sự"), new("Chấm công", $"/ops/attendance?cinemaId={Model.Cinema.Id}"), new("Bảng công tháng") };
+    var close = Model.Close;
+    string monthKey = Model.Month.ToString("yyyy-MM");
+    var header = new PageHeaderVm
+    {
+        Title = $"Bảng công tháng {Model.Month:MM/yyyy}", Description = $"{Model.Cinema.Name} · giờ tính theo lượt đã ra ca; chưa tính lương hay phụ cấp.",
+        Crumbs = new() { new("Chấm công", $"/ops/attendance?cinemaId={Model.Cinema.Id}"), new("Bảng công tháng") },
+        Actions = @<text><a class="btn btn-secondary" href="/ops/attendance/summary/export?cinemaId=@Model.Cinema.Id&month=@Model.Month.ToString("yyyy-MM")"><i class="bi bi-download" aria-hidden="true"></i>Xuất CSV</a></text>,
+    };
+}
+<partial name="_PageHeader" model="header" />
+<form class="filter-bar" method="get" action="/ops/attendance/summary">
+    @if (Model.Cinemas.Count > 1)
+    {
+        <label class="visually-hidden" for="sm-cinema">Rạp</label>
+        <select id="sm-cinema" name="cinemaId" class="form-select">
+            @foreach (var c in Model.Cinemas) { <option value="@c.Id" selected="@(c.Id == Model.Cinema.Id)">@c.Name</option> }
+        </select>
+    }
+    else
+    {
+        <input type="hidden" name="cinemaId" value="@Model.Cinema.Id" />
+    }
+    <label class="visually-hidden" for="sm-month">Tháng</label>
+    <input id="sm-month" type="month" name="month" class="form-control" value="@Model.Month.ToString("yyyy-MM")" />
+    <button type="submit" class="btn btn-secondary">Xem</button>
+</form>
+<section class="card-ui card-ui-body mb-4" aria-labelledby="close-title">
+    <h2 class="card-ui-title" id="close-title">Chốt bảng công</h2>
+    @if (close.Active != null)
+    {
+        var by = close.History.FirstOrDefault(h => h.Close.Id == close.Active.Id).ClosedBy;
+        <p class="mb-3"><span class="status-badge tone-success">Đã chốt</span> bởi @by lúc <span class="num">@Fmt.DateTime(close.Active.ClosedAt)</span>.
+            Số liệu công của tháng không sửa được nữa; nhân viên vẫn xác nhận được.</p>
+        @if (Model.CanClose)
+        {
+            <button type="button" class="btn btn-secondary" data-leave-modal="#reopen-modal"><i class="bi bi-unlock" aria-hidden="true"></i>Mở lại</button>
+        }
+    }
+    else if (!close.IsPast)
+    {
+        <p class="text-muted mb-0">Tháng chưa qua nên chưa chốt được. Hết tháng, quản lý rạp chốt sau khi xử lý xong lượt quên ra ca, làm thêm và đề nghị sửa giờ.</p>
+    }
+    else
+    {
+        <p class="mb-2"><span class="status-badge tone-warning">Chưa chốt</span>
+            <span class="ms-2"><strong class="num">@close.Unconfirmed</strong>/<span class="num">@close.People</span> người chưa xác nhận (không chặn chốt).</span></p>
+        @if (close.Blockers.Count > 0)
+        {
+            <div class="alert-ui tone-warning"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                <div><p class="mb-1">Chưa chốt được vì:</p><ul class="mb-0">@foreach (var b in close.Blockers) { <li>@b</li> }</ul></div></div>
+        }
+        else if (Model.CanClose)
+        {
+            <button type="button" class="btn btn-primary" data-post="/ops/attendance/summary/close?cinemaId=@Model.Cinema.Id&month=@monthKey"
+                    data-confirm-title="Chốt bảng công tháng @Model.Month.ToString("MM/yyyy")?"
+                    data-confirm-text="Sau khi chốt không sửa, thêm lượt, duyệt làm thêm, duyệt đề nghị sửa, sửa ca hay duyệt nghỉ của tháng này nữa; muốn sửa phải mở lại có lý do. Còn @close.Unconfirmed người chưa xác nhận."
+                    data-confirm-ok="Chốt bảng công" data-confirm-cancel="Để sau"><i class="bi bi-lock" aria-hidden="true"></i>Chốt bảng công</button>
+        }
+        @if (!Model.CanClose) { <p class="small text-muted mb-0">Quản lý rạp chốt bảng công; quản lý ca chỉ xem.</p> }
+    }
+    @if (close.History.Count > 0)
+    {
+        <details class="mt-3">
+            <summary>Lịch sử chốt và mở lại (@close.History.Count)</summary>
+            <ul class="ops-list mt-2">
+                @foreach (var h in close.History)
+                {
+                    <li><span class="ops-main">Chốt bởi @h.ClosedBy lúc <span class="num">@Fmt.DateTime(h.Close.ClosedAt)</span>
+                        @if (h.Close.ReopenedAt != null) { <span class="ops-sub">Mở lại bởi @h.ReopenedBy lúc @Fmt.DateTime(h.Close.ReopenedAt): @h.Close.ReopenReason</span> }</span></li>
+                }
+            </ul>
+        </details>
+    }
+</section>
+@if (Model.Rows.Count == 0)
+{
+    <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-table", Title = "Chưa có dữ liệu công", Text = "Tháng này rạp chưa xếp ca và chưa ai chấm công." })" />
+}
+else
+{
+    <div class="table-wrap">
+        <table class="data-table">
+            <caption class="visually-hidden">Bảng công theo nhân viên</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Nhân viên</th><th scope="col" class="num">Ca được phân</th><th scope="col" class="num">Giờ theo lịch</th><th scope="col" class="num">Giờ có mặt</th>
+                    <th scope="col" class="num">Giờ tính công</th><th scope="col" class="num">Giờ đêm tính công</th><th scope="col" class="num">Làm thêm đã duyệt</th><th scope="col" class="num">Làm thêm chờ duyệt</th><th scope="col" class="num">Đi muộn</th><th scope="col" class="num">Về sớm</th><th scope="col" class="num">Vắng</th>
+                    <th scope="col" class="num">Quên ra ca</th><th scope="col" class="num">Ngoài lịch</th><th scope="col" class="num">Nghỉ có lương</th><th scope="col" class="num">Nghỉ không lương</th><th scope="col" class="num">Giờ nghỉ</th><th scope="col" class="num">Thiếu nghỉ</th><th scope="col">Xác nhận</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in Model.Rows)
+                {
+                    <tr>
+                        <td><span class="cell-main">@r.UserName</span><span class="d-block cell-sub">@StatusDisplay.RoleLabel(r.Role)</span></td>
+                        <td class="num">@r.Shifts</td>
+                        <td class="num">@AttendanceRules.HoursText(r.ScheduledMinutes)</td>
+                        <td class="num">@AttendanceRules.HoursText(r.WorkedMinutes)@if (r.NightMinutes > 0) { <span class="d-block cell-sub">đêm @AttendanceRules.HoursText(r.NightMinutes)</span> }</td>
+                        <td class="num fw-semibold">@AttendanceRules.HoursText(r.PaidMinutes)</td>
+                        <td class="num">@AttendanceRules.HoursText(r.PaidNightMinutes)</td>
+                        <td class="num">@AttendanceRules.HoursText(r.ExtraApprovedMinutes)</td>
+                        <td class="num @(r.ExtraPending > 0 ? "text-danger-fg" : null)">@r.ExtraPending</td>
+                        <td class="num @(r.Late > 0 ? "text-danger-fg" : null)">@r.Late</td>
+                        <td class="num @(r.LeftEarly > 0 ? "text-danger-fg" : null)">@r.LeftEarly</td>
+                        <td class="num @(r.Absent > 0 ? "text-danger-fg" : null)">@r.Absent</td>
+                        <td class="num @(r.ForgotOut > 0 ? "text-danger-fg" : null)">@r.ForgotOut</td>
+                        <td class="num">@r.Unscheduled</td>
+                        <td class="num">@Fmt.Decimal(r.PaidLeaveDays)</td>
+                        <td class="num">@Fmt.Decimal(r.UnpaidLeaveDays)</td>
+                        <td class="num">@AttendanceRules.HoursText(r.BreakMinutes)</td>
+                        <td class="num @(r.MissingBreaks > 0 ? "text-warning-fg fw-semibold" : null)">@r.MissingBreaks</td>
+                        <td>@{ var cs = TimesheetText.Confirmation(r.Confirmation); }<span class="status-badge tone-@cs.Tone">@cs.Label</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+<p class="small text-muted mt-3">Giờ có mặt tính từ lúc vào tới lúc ra. Giờ tính công tính theo ca: đến sớm không cộng; trễ, về sớm trong số phút cho phép coi như đúng giờ;
+    không trừ nghỉ giữa ca vì ca là ca làm việc liên tục (BLLĐ 2019 Điều 109, NĐ 145/2020 Điều 58); ở lại sau ca và lượt ngoài lịch chỉ cộng phần làm thêm đã duyệt (Điều 107).
+    Giờ nghỉ là tổng các lần nghỉ giữa giờ (đã tính trong giờ công); Thiếu nghỉ là số lượt từ 6 giờ mà không có lần nghỉ liên tục 30 phút (45 phút khi làm ban đêm).
+    Giờ đêm là phần trong khung 22:00–06:00 (BLLĐ 2019 Điều 106), dùng để bộ phận nhân sự tính phụ cấp. Đi muộn chỉ để theo dõi, không tự trừ lương.
+    Nghỉ có lương, không lương là số ngày của các đơn nghỉ đã duyệt trong tháng (không tính ngày lễ, ngày nghỉ hằng tuần); ca rơi vào ngày nghỉ hiện "Nghỉ có phép", không tính vắng.</p>
+@if (close.Active != null && Model.CanClose)
+{
+    <div class="modal fade" id="reopen-modal" tabindex="-1" aria-labelledby="reopen-title" aria-modal="true" role="dialog">
+        <div class="modal-dialog modal-dialog-centered">
+            <form asp-antiforgery="true" class="modal-content" method="post" action="/ops/attendance/summary/reopen" data-api-form autocomplete="off" novalidate>
+                <div class="modal-header"><h2 class="modal-title" id="reopen-title">Mở lại bảng công tháng @Model.Month.ToString("MM/yyyy")</h2></div>
+                <div class="modal-body">
+                    <input type="hidden" name="cinemaId" value="@Model.Cinema.Id" />
+                    <input type="hidden" name="month" value="@monthKey" />
+                    <p>Mở lại thì quản lý sửa được giờ, ca và đơn nghỉ của tháng; lần chốt cũ vẫn ở lịch sử. Sửa xong thì chốt lại.</p>
+                    <label class="form-label" for="ro-reason">Lý do <span class="req" aria-hidden="true">*</span></label>
+                    <textarea id="ro-reason" name="reason" class="form-control" rows="3" maxlength="300" placeholder="Ví dụ: nhân viên phát hiện thiếu một lượt ngày 12"></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-unlock" aria-hidden="true"></i>Mở lại</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+@section Scripts {
+    <script src="~/js/pages/staff.js" asp-append-version="true"></script>
+}

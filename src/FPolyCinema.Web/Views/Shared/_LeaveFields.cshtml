@@ -1,0 +1,38 @@
+@model string
+@* Các ô của form đơn nghỉ (UI P10-02, A21-03), dùng ở trang Nghỉ phép và hộp "Ghi đơn thay". Model là tiền tố id để hai form không trùng id. *@
+@{
+    var p = Model;
+    var byManager = p == "lb";
+}
+<div class="alert-ui tone-danger" role="alert" data-form-reasons hidden><i class="bi bi-x-octagon" aria-hidden="true"></i><ul class="mb-0 ps-3"></ul></div>
+<div class="form-grid cols-2">
+    <div class="span-2">
+        <label class="form-label" for="@(p)-type">Loại nghỉ <span class="req" aria-hidden="true">*</span></label>
+        <select id="@(p)-type" name="leaveType" class="form-select" aria-describedby="@(p)-type-help" data-leave-type>
+            @foreach (var t in LeaveType.All)
+            {
+                <option value="@t" data-hint="@LeaveRules.Hint(t, byManager)">@StatusDisplay.Of(StatusDisplay.LeaveTypes, t).Label</option>
+            }
+        </select>
+        <div class="form-text" id="@(p)-type-help" data-leave-hint>@LeaveRules.Hint(LeaveType.All[0], byManager)</div>
+    </div>
+    <div>
+        <label class="form-label" for="@(p)-from">Từ ngày <span class="req" aria-hidden="true">*</span></label>
+        <div class="date-field"><input id="@(p)-from" type="date" name="fromDate" class="form-control" /><span class="date-display" aria-hidden="true"></span></div>
+    </div>
+    <div>
+        <label class="form-label" for="@(p)-to">Đến ngày <span class="req" aria-hidden="true">*</span></label>
+        <div class="date-field"><input id="@(p)-to" type="date" name="toDate" class="form-control" /><span class="date-display" aria-hidden="true"></span></div>
+    </div>
+    <div class="span-2">
+        <label class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" role="switch" name="halfDay" value="true" data-field="halfDay" />
+            <span>Nghỉ nửa ngày (chỉ chọn một ngày, tính 0,5 ngày)</span>
+        </label>
+    </div>
+    <div class="span-2">
+        <label class="form-label" for="@(p)-reason">Lý do</label>
+        <textarea id="@(p)-reason" name="reason" class="form-control" rows="2" maxlength="300" placeholder="Ví dụ: về quê dự đám cưới em gái"></textarea>
+    </div>
+</div>
+<p class="small text-muted mt-2 mb-0">Số ngày không tính ngày lễ và ngày nghỉ hằng tuần theo hồ sơ lao động. Ngày đã qua chỉ ghi được nghỉ ốm (tối đa 30 ngày trước).</p>

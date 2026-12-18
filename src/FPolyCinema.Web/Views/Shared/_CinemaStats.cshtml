@@ -1,0 +1,12 @@
+@model CinemaCardVm
+@* Chip định dạng phòng và dòng "N phòng · M suất còn bán hôm nay" của một rạp (SPEC 3.22-01, 3.22-02; UI C9-01, C9-02). *@
+@if (Model.Formats.Count > 0)
+{
+    <ul class="format-chips" aria-label="Định dạng phòng">
+        @foreach (var f in Model.Formats)
+        {
+            <li class="outline-badge">@f</li>
+        }
+    </ul>
+}
+<p class="cinema-card-stats"><span class="num">@Model.RoomCount</span> phòng · <span class="num">@Model.OpenShowtimesToday</span> suất còn bán hôm nay</p>

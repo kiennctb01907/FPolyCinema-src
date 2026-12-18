@@ -1,0 +1,37 @@
+@model AuditLogVm
+@* Bảng nhật ký thao tác (UI A13): thời gian, người thực hiện, hành động (badge), đối tượng, chi tiết; phân trang. *@
+@if (Model.Result.Total == 0)
+{
+    <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-journal-text", Title = Model.HasFilter ? "Không có dòng nhật ký nào phù hợp" : "Chưa có thao tác nào trong khoảng ngày này", Text = "Thử chọn khoảng ngày rộng hơn hoặc bỏ bớt bộ lọc.", ActionLabel = Model.HasFilter ? "Xóa bộ lọc" : null, ActionUrl = Model.HasFilter ? "/admin/audit-log" : null, ActionIcon = "bi-funnel" })" />
+}
+else
+{
+    <div class="table-wrap">
+        <table class="data-table">
+            <caption class="visually-hidden">Nhật ký thao tác</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Thời gian</th>
+                    <th scope="col">Người thực hiện</th>
+                    <th scope="col">Hành động</th>
+                    <th scope="col" class="col-opt">Đối tượng</th>
+                    <th scope="col">Chi tiết</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in Model.Result.Items)
+                {
+                    var a = AuditText.Action(r.Action);
+                    <tr>
+                        <td class="num" data-label="Thời gian">@Fmt.DateTime(r.CreatedAt)</td>
+                        <td data-label="Người thực hiện">@(r.UserName ?? "Hệ thống")</td>
+                        <td data-label="Hành động"><span class="status-badge badge-wrap tone-@a.Tone">@a.Label</span></td>
+                        <td class="col-opt" data-label="Đối tượng">@AuditText.Entity(r.EntityType)@(r.EntityId != null ? " #" + r.EntityId : null)</td>
+                        <td data-label="Chi tiết"><span class="text-clamp-2">@(r.Detail ?? "–")</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Pagination" model="@(new PaginationVm { Page = Model.Result.Page, PageCount = Model.Result.PageCount, Label = Model.Result.Label, UrlFor = p => QueryUrl.With(Context.Request, "page", p == 1 ? null : p.ToString()) })" />
+}

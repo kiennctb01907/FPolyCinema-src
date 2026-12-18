@@ -1,0 +1,166 @@
+@model TicketPageVm
+@* Vé điện tử C4 /tickets/{billCode}: thẻ vé có đường răng cưa như cuống vé; QR 240px trên nền trắng; mã vé; thông tin suất chiếu;
+   khối bắp nước theo trạng thái ở UI mục 6; trạng thái vào cửa từng ghế cập nhật trực tiếp, ghế đã vào có dấu xác nhận động (đồng hồ chạy, dải màu chuyển động – UI C4-03);
+   nút "Tôi đã tới rạp – làm bắp nước ngay" trong khung giờ cho phép, số gọi hiện lớn khi món sẵn sàng (UI C4-05); nút "Hủy vé" kèm giải thích điều kiện, không đủ điều kiện thì nút bị khóa và ghi lý do (SPEC 3.9-08). *@
+@{
+    var b = Model.Bill;
+    var info = Model.Info;
+    ViewData["Title"] = "Vé " + b.Code;
+    var cancelled = b.Status == BillStatus.Cancel;
+    // Tên phòng mẫu đã gồm định dạng ("Phòng 1 – IMAX"): chỉ ghi thêm định dạng khi tên chưa có
+    var room = info == null ? null : info.Auditorium.Name.Contains(info.Auditorium.Format) ? info.Auditorium.Name : info.Auditorium.Name + " · " + info.Auditorium.Format;
+}
+<partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Vé điện tử", Description = $"Đơn {b.Code} · {Model.CinemaName}", Crumbs = new() { new("Trang chủ", "/"), new("Vé của tôi", "/account"), new(b.Code) } })" />
+
+@if (cancelled)
+{
+    <div class="alert-ui tone-warning" role="status"><i class="bi bi-info-circle" aria-hidden="true"></i>Đơn này đã hủy: @StatusDisplay.Of(StatusDisplay.CancelReasons, b.CancelReason).Label.</div>
+}
+else if (CheckInRules.IsCompleted(b.Status, b.CheckInStatus, b.FnbStatus) && b.CheckInStatus != BillCheckInStatus.None)
+{
+    @* Hóa đơn "đã hoàn tất" (CONTRACTS C3-38) *@
+    <div class="alert-ui tone-success" role="status"><i class="bi bi-check-circle" aria-hidden="true"></i>Đơn đã hoàn tất: mọi vé đã vào cửa@(b.FnbStatus == FnbStatus.Fulfilled ? " và bắp nước đã giao" : null). Chúc bạn xem phim vui vẻ!</div>
+}
+@if (!cancelled && b.Status == BillStatus.Finish && info != null)
+{
+    @* SPEC 3.15-10, UI C4-07: thêm vào lịch (.ics) và in hoặc lưu PDF *@
+    <div class="d-flex flex-wrap gap-2 mb-3 no-print">
+        <a class="btn btn-secondary" href="/tickets/@b.Code/calendar.ics" download><i class="bi bi-calendar-plus" aria-hidden="true"></i>Thêm vào lịch</a>
+        <button type="button" class="btn btn-secondary" data-print-ticket><i class="bi bi-printer" aria-hidden="true"></i>In hoặc lưu PDF</button>
+    </div>
+}
+<div class="row g-4 ticket-print-area" data-ticket-live data-bill-id="@b.Id" data-code="@b.Code">
+    <div class="col-12 col-lg-7">
+        @if (info != null)
+        {
+            <div class="ticket-head card-ui card-ui-body">
+                <img src="@(info.Movie.PosterUrl ?? "/img/placeholder-poster.svg")" alt="Poster phim @info.Movie.Title" width="72" height="108" onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" />
+                <div class="min-w-0">
+                    <h2 class="h5 mb-1">@info.Movie.Title <partial name="_AgeBadge" model="@(new AgeBadgeVm(info.Movie.AgeRating))" /></h2>
+                    <p class="mb-1">@Fmt.WeekdayDate(info.Showtime.StartTime) · <strong>@Fmt.Time(info.Showtime.StartTime)–@Fmt.Time(info.Showtime.EndTime)</strong></p>
+                    <p class="small text-muted mb-0">@Model.CinemaName · @room · @StatusDisplay.Of(StatusDisplay.Language, info.Showtime.LanguageFormat).Label</p>
+                    <p class="small text-muted mb-0">@StatusDisplay.AgeExplanation(info.Movie.AgeRating)</p>
+                </div>
+            </div>
+        }
+        <div class="ticket-list">
+            @foreach (var t in Model.Tickets)
+            {
+                <article class="ticket-stub @(t.CheckInStatus != TicketCheckInStatus.NotCheckedIn ? "is-used" : null)" aria-label="Vé ghế @t.SeatLabel" data-ticket-id="@t.Id">
+                    <div class="ticket-stub-main">
+                        @if (info != null)
+                        {
+                            @* Thông tin suất chiếu ngay trên cuống vé (UI C4-02) để mỗi vé đứng riêng được khi đưa máy soát vé *@
+                            <p class="ticket-stub-movie mb-1"><strong>@info.Movie.Title</strong> <partial name="_AgeBadge" model="@(new AgeBadgeVm(info.Movie.AgeRating))" /></p>
+                            <p class="small mb-1">@Fmt.WeekdayDate(info.Showtime.StartTime) · <strong>@Fmt.Time(info.Showtime.StartTime)</strong> · @room</p>
+                        }
+                        <p class="ticket-seat">Ghế <strong>@t.SeatLabel</strong></p>
+                        <p class="small text-muted mb-1">@StatusDisplay.Of(StatusDisplay.Seat, t.SeatType).Label · @StatusDisplay.Of(StatusDisplay.Audience, t.AudienceType).Label</p>
+                        <p class="small mb-1">Mã vé <span class="qr-code">@t.QrCode</span></p>
+                        <span data-ticket-status><partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.Ticket, t.CheckInStatus))" /></span>
+                        @if (t.CheckInStatus == TicketCheckInStatus.CheckedIn)
+                        {
+                            <p class="ticket-live" data-live-mark><i class="bi bi-patch-check-fill" aria-hidden="true"></i>Đã vào cửa <span class="num" data-live-clock>@Fmt.Time(Model.Now)</span></p>
+                        }
+                    </div>
+                    <div class="ticket-stub-qr">
+                        @if (t.CheckInStatus == TicketCheckInStatus.Voided)
+                        {
+                            <span class="ticket-void">Vé đã hủy</span>
+                        }
+                        else
+                        {
+                            <partial name="_QrBlock" model="@(new QrBlockVm(QrSvg.DataUri(t.QrCode), t.QrCode))" />
+                        }
+                    </div>
+                </article>
+            }
+        </div>
+    </div>
+    <div class="col-12 col-lg-5 d-flex flex-column gap-4">
+        <section class="card-ui card-ui-body" aria-labelledby="fnb-title">
+            <h2 class="card-ui-title" id="fnb-title">Bắp nước</h2>
+            @if (Model.Lines.Count == 0)
+            {
+                <p class="text-muted mb-0">Đơn này không có bắp nước.</p>
+            }
+            else
+            {
+                var pickupText = b.PickupNumber is int pn ? CodeGenerator.FormatPickupNumber(pn) : null;
+                <div class="pickup-big mb-3" data-pickup-big aria-live="assertive" hidden="@(b.FnbStatus != FnbStatus.ReadyForPickup)">
+                    Món của bạn đã sẵn sàng. Mời tới quầy nhận đồ
+                    <strong class="num" data-pickup-big-number>@pickupText</strong>
+                </div>
+                <p class="mb-2" aria-live="polite"><span data-fnb-status><partial name="_StatusBadge" model="@(new StatusBadgeVm(StatusDisplay.Fnb, b.FnbStatus))" /></span>
+                    <span class="ms-2" data-pickup-line hidden="@(pickupText == null)">Số gọi <strong class="num" data-pickup-number>@pickupText</strong></span>
+                </p>
+                <ul class="plain-list">
+                    @foreach (var l in Model.Lines)
+                    {
+                        <li><span>@l.Quantity × @l.DrinkName</span><span class="money">@Fmt.Money(l.LineFinalAmount)</span></li>
+                    }
+                </ul>
+                @if (b.FnbStatus == FnbStatus.Voided && !cancelled)
+                {
+                    <p class="small text-muted mt-2 mb-0">Bắp nước không được nhận trong ngày chiếu nên đơn đã đóng và không hoàn tiền.</p>
+                }
+                @if (b.FnbStatus == FnbStatus.PendingPickup)
+                {
+                    <div data-im-here-box>
+                        <p class="small text-muted mt-2 mb-0">Bạn nhận bắp nước trong ngày chiếu. Đơn không được nhận trong ngày sẽ đóng và không hoàn tiền.</p>
+                        @if (Model.CanImHere)
+                        {
+                            <button type="button" class="btn btn-primary btn-xl w-100 mt-3" data-im-here><i class="bi bi-geo-alt-fill" aria-hidden="true"></i>Tôi đã tới rạp – làm bắp nước ngay</button>
+                            <p class="small text-muted mt-2 mb-0">Bếp bắt đầu làm món ngay khi bạn bấm; số gọi hiện ở đây và trên bảng gọi số tại quầy.</p>
+                        }
+                        else if (Model.Info != null)
+                        {
+                            <p class="small text-muted mt-2 mb-0">Món được làm khi bạn tới rạp. Nút "Tôi đã tới rạp" hiện từ <span class="num">@Fmt.Time(Model.Info.Showtime.StartTime.AddMinutes(-Model.ImHereWindowMinutes))</span> đến khi suất kết thúc; hoặc đưa mã vé cho nhân viên quầy bắp nước.</p>
+                        }
+                    </div>
+                }
+            }
+        </section>
+        <section class="card-ui card-ui-body" aria-labelledby="pay-title">
+            <h2 class="card-ui-title" id="pay-title">Thanh toán</h2>
+            <dl class="detail-list">
+                <dt>Tạm tính</dt><dd class="money">@Fmt.Money(b.TicketSubtotal + b.FnbSubtotal)</dd>
+                <dt>Giảm giá</dt><dd class="money">@(b.DiscountTotal > 0 ? "−" : null)@Fmt.Money(b.DiscountTotal)</dd>
+                <dt>Tổng cộng</dt><dd class="money fw-500">@Fmt.Money(b.Total)</dd>
+                <dt>Đã trả</dt><dd class="money">@Fmt.Money(Model.Paid)</dd>
+                @foreach (var (method, amount) in Model.Refunds)
+                {
+                    <dt>Đã hoàn (@method)</dt><dd class="money">@Fmt.Money(amount)</dd>
+                }
+            </dl>
+        </section>
+        @* Đơn đã hủy (mọi lý do) thì không còn gì để hủy: ẩn khối điều kiện, câu "Đơn này đã hủy" ở đầu trang đã nói đủ *@
+        @if (!cancelled)
+        {
+        <section class="card-ui card-ui-body" aria-labelledby="cancel-title" data-self-cancel data-code="@b.Code">
+            <h2 class="card-ui-title" id="cancel-title">Hủy vé</h2>
+            <ul class="small text-muted ps-3 mb-3">
+                <li>Hủy trước giờ chiếu ít nhất @SelfCancelRules.HoursText(Model.MinMinutesBeforeStart)@(Model.Cancel != null ? $" (trước {Fmt.Time(Model.Cancel.Deadline)} ngày {Fmt.Date(Model.Cancel.Deadline)})" : null).</li>
+                <li>Chưa có vé nào vào cửa; bắp nước chưa được làm.</li>
+                <li>Tối đa @Model.MaxPerMonth lần mỗi tháng. Tháng này bạn còn <strong>@(Model.Cancel?.RemainingThisMonth ?? 0)</strong> lần.</li>
+                <li>Hoàn 100% số tiền đã trả vào ví FPoly; voucher và điểm đã dùng được trả lại.</li>
+            </ul>
+            @if (Model.Cancel is { Ok: true })
+            {
+                <button type="button" class="btn btn-danger" data-cancel-ticket><i class="bi bi-x-circle" aria-hidden="true"></i>Hủy vé</button>
+            }
+            else
+            {
+                <button type="button" class="btn btn-danger" disabled aria-describedby="cancel-reason"><i class="bi bi-x-circle" aria-hidden="true"></i>Hủy vé</button>
+                <p class="field-error mt-2 mb-0" id="cancel-reason">@(Model.Cancel?.Reason)</p>
+            }
+        </section>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/lib/signalr/dist/browser/signalr.min.js" asp-append-version="true"></script>
+    <script src="~/js/realtime.js" asp-append-version="true"></script>
+    <script src="~/js/pages/ticket.js" asp-append-version="true"></script>
+}

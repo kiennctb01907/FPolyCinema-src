@@ -1,0 +1,11 @@
+@model PolicyTocVm
+@* Mục lục trang chính sách (UI C11-01): dính bên trái từ 992px, trên điện thoại nằm trên đầu bài; mỗi mục liên kết tới id của mục trong bài. *@
+<nav class="policy-toc" aria-label="Mục lục">
+    <h2>Mục lục</h2>
+    <ol>
+        @foreach (var (id, title) in Model.Items)
+        {
+            <li><a href="#@id">@title</a></li>
+        }
+    </ol>
+</nav>

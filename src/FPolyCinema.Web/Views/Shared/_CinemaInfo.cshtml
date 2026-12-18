@@ -1,0 +1,10 @@
+@model CinemaCardVm
+@* Thông tin một rạp (UI C9-01, C9-02, C11-03): địa chỉ, điện thoại (liên kết gọi), giờ mở cửa. *@
+<ul class="cinema-facts">
+    <li><i class="bi bi-geo-alt" aria-hidden="true"></i><span>@Model.Address</span></li>
+    @if (!string.IsNullOrEmpty(Model.Phone))
+    {
+        <li><i class="bi bi-telephone" aria-hidden="true"></i><a href="tel:@Model.Phone" aria-label="Gọi @Model.Name, số @Model.Phone">@Model.Phone</a></li>
+    }
+    <li><i class="bi bi-clock" aria-hidden="true"></i><span>@Model.OpenHours</span></li>
+</ul>

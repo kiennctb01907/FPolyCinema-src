@@ -1,0 +1,59 @@
+@model CinemasVm
+@* Rạp C9 (SPEC 3.22-01, 3.23-07..10, UI C9-01, C9-04, C9-05): thanh lọc gồm nút "Gần bạn", chọn tỉnh/thành, ô tìm tên hoặc địa chỉ;
+   lưới thẻ rạp 2 cột từ 992px, một cột trên điện thoại; thẻ có ảnh rạp 16:9, tên kèm chip khoảng cách (khi khách cho vị trí), badge "Gần bạn nhất",
+   địa chỉ, điện thoại, giờ mở cửa, chip định dạng phòng, dòng "N phòng · M suất còn bán hôm nay"; nút "Xem lịch chiếu", "Chỉ đường" (tab mới) và "Bản đồ". *@
+@{
+    ViewData["Title"] = "Rạp";
+}
+<partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Hệ thống rạp", Description = "Tìm rạp gần bạn để xem phòng chiếu và lịch chiếu.", Crumbs = new() { new("Trang chủ", "/"), new("Rạp") } })" />
+<form class="cinema-filter" method="get" action="/cinemas" role="search" aria-label="Lọc rạp" data-cinema-filter>
+    <button type="button" class="btn btn-secondary" data-geo-near aria-pressed="false"><i class="bi bi-crosshair" aria-hidden="true"></i>Gần bạn</button>
+    <div class="cinema-filter-city">
+        <label class="visually-hidden" for="cinema-city">Tỉnh/thành</label>
+        <select class="form-select" id="cinema-city" name="city" data-geo-city data-auto-submit>
+            <option value="">Tất cả tỉnh/thành</option>
+            @foreach (var c in Model.Cities)
+            {
+                <option value="@c.Name" selected="@(c.Name == Model.City)">@c.Name</option>
+            }
+        </select>
+    </div>
+    <div class="search-box cinema-filter-q">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <label class="visually-hidden" for="cinema-q">Tìm theo tên hoặc địa chỉ rạp</label>
+        <input class="form-control" id="cinema-q" name="q" type="search" value="@Model.Q" maxlength="100" placeholder="Tìm tên hoặc địa chỉ rạp" />
+    </div>
+    <noscript><button type="submit" class="btn btn-primary">Lọc</button></noscript>
+</form>
+<p class="small text-muted" data-geo-note hidden>Đã sắp rạp theo khoảng cách tới vị trí hiện tại của bạn. Vị trí không được lưu lại.</p>
+@if (Model.Cinemas.Count == 0)
+{
+    <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-geo-alt", Title = "Không có rạp phù hợp", Text = "Bạn chọn tỉnh/thành khác hoặc xóa từ khóa tìm kiếm.", ActionLabel = "Xem mọi rạp", ActionUrl = "/cinemas", ActionIcon = "bi-arrow-counterclockwise" })" />
+}
+else
+{
+    <div class="cinema-grid" data-geo-list>
+        @foreach (var c in Model.Cinemas)
+        {
+            <article class="cinema-card" aria-labelledby="cinema-@c.Id" data-cinema-id="@c.Id">
+                <a class="cinema-card-media" href="/cinemas/@c.Id" tabindex="-1" aria-hidden="true">
+                    <img src="@(c.ImageUrl ?? "/img/placeholder-poster.svg")" alt="" width="640" height="360" loading="lazy" onerror="this.onerror=null;this.src='/img/placeholder-poster.svg'" />
+                    <span class="nearest-badge" data-nearest hidden><i class="bi bi-geo-alt-fill" aria-hidden="true"></i>Gần bạn nhất</span>
+                </a>
+                <h2 class="cinema-card-title" id="cinema-@c.Id"><a href="/cinemas/@c.Id">@c.Name</a><span class="distance-chip" data-distance hidden></span></h2>
+                @if (!string.IsNullOrEmpty(c.City))
+                {
+                    <p class="cinema-card-place">@string.Join(", ", new[] { c.District, c.City }.Where(x => !string.IsNullOrEmpty(x)))</p>
+                }
+                <partial name="_CinemaInfo" model="c" />
+                <partial name="_CinemaStats" model="c" />
+                <div class="cinema-card-actions">
+                    <a class="btn btn-primary" href="/cinemas/@c.Id"><i class="bi bi-calendar3" aria-hidden="true"></i>Xem lịch chiếu</a>
+                    <a class="btn btn-ghost" href="@c.MapUrl" target="_blank" rel="noopener" aria-label="Chỉ đường tới @c.Name (mở tab mới)"><i class="bi bi-sign-turn-right" aria-hidden="true"></i>Chỉ đường</a>
+                    <partial name="_MapButton" model="c" />
+                </div>
+            </article>
+        }
+    </div>
+}
+<partial name="_MapModal" />

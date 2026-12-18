@@ -1,0 +1,107 @@
+@model DayCloseNewVm
+@* Đối soát và chốt một ngày /ops/day-close/new (UI A15, SPEC 3.16-09..13). Còn lý do chặn thì chỉ hiện lý do: số liệu lúc đó gồm cả ca đang mở
+   nên hiện ra sẽ làm đóng ca không còn mù. *@
+@{
+    Layout = "_LayoutAdmin";
+    var p = Model.Preview;
+    var f = p.Figures;
+    var title = $"Đối soát ngày {Fmt.Date(p.Date)}";
+    var back = $"/ops/day-close?cinemaId={p.CinemaId}";
+    ViewData["Title"] = title;
+    ViewData["Crumbs"] = new List<Crumb> { new("Tổng quan"), new("Chốt sổ ngày", back), new(title) };
+    var gap = DailyCloseRules.CashLedgerGap(f);
+    bool early = p.Period.Until < BusinessDayRules.DayStart(p.Date.AddDays(1));
+}
+<partial name="_PageHeader" model="@(new PageHeaderVm { Title = title, Description = $"{Model.Cinema.Name} · kỳ {Fmt.DateTime(p.Period.From)} – {Fmt.DateTime(p.Period.Until)}", Crumbs = new() { new("Chốt sổ ngày", back), new(title) } })" />
+@if (p.Blockers.Count > 0)
+{
+    <section class="card-ui card-ui-body" aria-labelledby="dc-blocked">
+        <h2 class="card-ui-title" id="dc-blocked"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Chưa chốt được ngày này</h2>
+        <ul class="consequences mb-3">
+            @foreach (var b in p.Blockers)
+            {
+                <li>@b</li>
+            }
+        </ul>
+        <p class="text-muted">Số liệu đối soát hiện ra sau khi các mục trên đã xử lý xong.</p>
+        <a class="btn btn-secondary" href="@back"><i class="bi bi-arrow-left" aria-hidden="true"></i>Về danh sách</a>
+    </section>
+}
+else
+{
+    @if (early)
+    {
+        <div class="alert-ui tone-info" role="status"><i class="bi bi-info-circle" aria-hidden="true"></i>Bạn chốt trước 06:00 hôm sau: kỳ này dừng ở lúc chốt, giao dịch sau đó tính vào ngày sổ kế tiếp.</div>
+    }
+    @if (gap != 0)
+    {
+        <div class="alert-ui tone-danger" role="alert"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i>Hai cách tính tiền mặt lệch nhau @Fmt.SignedMoney(gap). Dữ liệu ca cần kiểm tra lại; nếu vẫn chốt thì bắt buộc ghi nguyên nhân.</div>
+    }
+    <form asp-antiforgery="true" method="post" action="/ops/day-close" data-pin-form data-reconcile data-pin-title="Quản lý khác nhập PIN để chốt sổ" data-pin-note="Ngày đã chốt không sửa và không mở lại được." autocomplete="off" novalidate>
+        <input type="hidden" name="cinemaId" value="@p.CinemaId" />
+        <input type="hidden" name="date" value="@p.Date.ToString("yyyy-MM-dd")" />
+        <input type="hidden" name="fingerprint" value="@p.Fingerprint" />
+        <section class="card-ui card-ui-body mb-4" aria-labelledby="dc-methods">
+            <h2 class="card-ui-title" id="dc-methods">Đối soát theo phương thức</h2>
+            <div class="table-wrap">
+                <table class="data-table is-compact">
+                    <caption class="visually-hidden">Số phải có và số thực nhận theo phương thức thanh toán</caption>
+                    <thead><tr><th scope="col">Phương thức</th><th scope="col" class="num">Thu</th><th scope="col" class="num">Hoàn</th><th scope="col" class="num">Số phải có</th><th scope="col" class="num">Số thực nhận</th><th scope="col" class="num">Chênh lệch</th></tr></thead>
+                    <tbody>
+                        @foreach (var method in PaymentMethod.All)
+                        {
+                            var m = f.Of(method);
+                            var label = StatusDisplay.Of(StatusDisplay.Payment, method).Label;
+                            var expected = DailyCloseRules.Expected(f, method);
+                            var field = method == PaymentMethod.Cash ? "actualCash" : method == PaymentMethod.VietQrSim ? "actualTransfer" : null;
+                            <tr data-expected="@expected">
+                                <th scope="row">@label<span class="d-block cell-sub">@(method == PaymentMethod.Cash ? "Tiền về két trung tâm" : method == PaymentMethod.Wallet ? "Đối chiếu tự động với sổ ví" : "Đối chiếu với sao kê ngân hàng")</span></th>
+                                <td class="num money">@Fmt.Money(m.InAmount)<span class="d-block cell-sub">@Fmt.Number(m.InCount) giao dịch</span></td>
+                                <td class="num money">@Fmt.Money(m.RefundAmount)<span class="d-block cell-sub">@Fmt.Number(m.RefundCount) giao dịch</span></td>
+                                <td class="num money fw-semibold">@Fmt.NetMoney(expected)</td>
+                                @if (field != null)
+                                {
+                                    <td class="num"><div class="input-money"><input name="@field" class="form-control" inputmode="text" data-amount="signed" aria-label="Số thực nhận @label" /></div></td>
+                                    <td class="num money" data-diff aria-live="polite">–</td>
+                                }
+                                else
+                                {
+                                    <td class="num money">@Fmt.NetMoney(f.WalletLedger)</td>
+                                    <td class="num money @(f.WalletLedger != expected ? "text-danger-fg" : null)">@Fmt.SignedMoney(f.WalletLedger - expected)</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="small text-muted mt-3 mb-0">Số thực nhận là số thu trừ hoàn. Hoàn nhiều hơn thu thì nhập số âm, ví dụ −50.000.</p>
+        </section>
+        <div class="row g-4">
+            <div class="col-12 col-xl-6">
+                <section class="card-ui card-ui-body h-100" aria-labelledby="dc-cash">
+                    <h2 class="card-ui-title" id="dc-cash">Tiền mặt phải về két</h2>
+                    <partial name="_CashFormula" model="f" />
+                </section>
+            </div>
+            <div class="col-12 col-xl-6">
+                <section class="card-ui card-ui-body h-100" aria-labelledby="dc-confirm">
+                    <h2 class="card-ui-title" id="dc-confirm">Xác nhận</h2>
+                    <div class="mb-3">
+                        <label class="form-label" for="dc-note">Ghi chú</label>
+                        <textarea id="dc-note" name="note" class="form-control" rows="3" maxlength="500" aria-describedby="dc-note-help"></textarea>
+                        <p class="form-text" id="dc-note-help">Bắt buộc ghi nguyên nhân khi có chênh lệch.</p>
+                    </div>
+                    <div class="mb-3"><partial name="_ApproverSelect" model="@(new ApproverSelectVm("dc-approver", "Quản lý xác nhận", Model.Supervisors))" /></div>
+                    <p class="small text-muted">Ngày đã chốt không sửa và không mở lại được. Sai lệch phát hiện sau đó ghi bằng điều chỉnh.</p>
+                    <div class="d-flex flex-wrap gap-2 justify-content-end">
+                        <a class="btn btn-ghost" href="@back">Quay lại</a>
+                        <button type="submit" class="btn btn-primary" disabled="@(Model.Supervisors.Count == 0)"><i class="bi bi-shield-lock" aria-hidden="true"></i>Chốt sổ ngày</button>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </form>
+}
+@section Scripts {
+    <script src="~/js/pages/cash.js" asp-append-version="true"></script>
+}

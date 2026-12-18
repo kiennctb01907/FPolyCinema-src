@@ -1,0 +1,198 @@
+@model WorkShiftWeekVm
+@* Lịch làm việc /admin/work-shifts (UI A16, SPEC 3.17-01..05): bảng tuần theo nhân viên và ngày; quản lý rạp thêm, sửa, xóa ca qua hộp thoại;
+   lỗi chặn liệt kê đủ lý do; khung cảnh báo giờ làm và khoảng giờ thiếu người. *@
+@{
+    Layout = "_LayoutAdmin";
+    ViewData["Title"] = "Lịch làm việc";
+    ViewData["Crumbs"] = new List<Crumb> { new("Nhân sự"), new("Lịch làm việc") };
+    var d = Model.Data;
+    var days = Enumerable.Range(0, 7).Select(i => d.WeekStart.AddDays(i)).ToList();
+    string Url(DateTime w) => $"/admin/work-shifts?cinemaId={Model.Cinema.Id}&week={w:yyyy-MM-dd}";
+    var today = PricingCalculator.OperatingDate(Model.Now).Date;
+}
+<partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Lịch làm việc", Description = $"{Model.Cinema.Name} · tuần {Fmt.Date(d.WeekStart)} – {Fmt.Date(d.WeekStart.AddDays(6))}" + (Model.CanEdit ? "" : " · chỉ xem"), Crumbs = new() { new("Nhân sự"), new("Lịch làm việc") } })" />
+<form class="filter-bar" method="get" action="/admin/work-shifts">
+    @if (Model.Cinemas.Count > 1)
+    {
+        <label class="visually-hidden" for="ws-cinema">Rạp</label>
+        <select id="ws-cinema" name="cinemaId" class="form-select">
+            @foreach (var c in Model.Cinemas) { <option value="@c.Id" selected="@(c.Id == Model.Cinema.Id)">@c.Name</option> }
+        </select>
+    }
+    else
+    {
+        <input type="hidden" name="cinemaId" value="@Model.Cinema.Id" />
+    }
+    <div class="date-nav">
+        <a class="btn btn-ghost btn-sm" href="@Url(d.WeekStart.AddDays(-7))" aria-label="Tuần trước"><i class="bi bi-chevron-left" aria-hidden="true"></i></a>
+        <div class="date-field">
+            <label class="visually-hidden" for="ws-week">Ngày trong tuần</label>
+            <input id="ws-week" type="date" name="week" class="form-control" value="@d.WeekStart.ToString("yyyy-MM-dd")" /><span class="date-display" aria-hidden="true"></span>
+        </div>
+        <a class="btn btn-ghost btn-sm" href="@Url(d.WeekStart.AddDays(7))" aria-label="Tuần sau"><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+    </div>
+    <button type="submit" class="btn btn-secondary">Xem</button>
+    @if (Model.CanEdit)
+    {
+        <button type="button" class="btn btn-primary" data-shift-new data-date="@(days.FirstOrDefault(x => x >= today).ToString("yyyy-MM-dd"))"><i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm ca</button>
+    }
+</form>
+@if (d.Warnings.Count > 0)
+{
+    <section class="alert-ui tone-warning" aria-labelledby="ws-warn">
+        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+        <div>
+            <p class="fw-semibold mb-1" id="ws-warn">Cảnh báo giờ làm (không chặn lưu)</p>
+            <ul class="mb-0 ps-3">@foreach (var w in d.Warnings) { <li>@w</li> }</ul>
+        </div>
+    </section>
+}
+@if (d.Coverage.Count > 0)
+{
+    var shortDays = d.Coverage.Count(c => !c.Complete);
+    <details class="card-ui card-ui-body mb-4 coverage-box" open="@(shortDays > 0 && shortDays <= 2)">
+        <summary class="fw-semibold">
+            <i class="bi @(shortDays == 0 ? "bi-check-circle text-success-fg" : "bi-exclamation-triangle text-danger-fg")" aria-hidden="true"></i>
+            @(shortDays == 0 ? "Khung giờ hoạt động đủ người mọi ngày" : $"Khung giờ thiếu người: {shortDays}/{d.Coverage.Count} ngày")
+            <span class="small text-muted fw-normal">· tính từ 30 phút trước suất đầu tới 30 phút sau suất cuối</span>
+        </summary>
+        <div class="table-wrap mt-3">
+            <table class="data-table is-compact">
+                <caption class="visually-hidden">Khoảng giờ chưa có người theo vị trí</caption>
+                <thead><tr><th scope="col">Ngày</th><th scope="col">Giờ hoạt động</th>@foreach (var p in WorkShiftService.CoveredPositions) { <th scope="col">@StatusDisplay.Of(StatusDisplay.Positions, p).Label</th> }</tr></thead>
+                <tbody>
+                    @foreach (var c in d.Coverage)
+                    {
+                        <tr>
+                            <th scope="row">@Fmt.WeekdayDate(c.Day)</th>
+                            <td class="num">@Fmt.Time(c.Open)–@Fmt.Time(c.Close)</td>
+                            @foreach (var p in WorkShiftService.CoveredPositions)
+                            {
+                                var gaps = c.Gaps[p];
+                                <td class="num @(gaps.Count > 0 ? "text-danger-fg" : "text-success-fg")">@(gaps.Count == 0 ? "Đủ" : "Thiếu " + string.Join(", ", gaps.Select(g => $"{Fmt.Time(g.From)}–{Fmt.Time(g.Until)}")))</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </details>
+}
+<div class="table-wrap">
+    <table class="data-table week-grid">
+        <caption class="visually-hidden">Ca làm việc trong tuần theo nhân viên</caption>
+        <thead>
+            <tr>
+                <th scope="col">Nhân viên</th>
+                @foreach (var day in days) { <th scope="col" class="@(day == today ? "is-today" : null)">@Fmt.WeekdayDate(day)</th> }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in d.Staff)
+            {
+                var s = row.Staff;
+                <tr>
+                    <th scope="row">
+                        <span class="cell-main">@s.FullName</span>
+                        <span class="d-block cell-sub">@StatusDisplay.RoleLabel(s.Role) · <span class="num @(row.WeekHours > 48 ? "text-danger-fg" : null)">@WorkShiftRules.Hours(row.WeekHours)</span></span>
+                    </th>
+                    @foreach (var day in days)
+                    {
+                        var cell = d.Shifts.Where(x => x.UserId == s.Id && WorkShiftRules.WorkDate(x.StartAt) == day).OrderBy(x => x.StartAt).ToList();
+                        <td class="week-cell">
+                            @{ d.Leave.TryGetValue((s.Id, day), out var leave); }
+                            @if (leave != null)
+                            {
+                                <span class="status-badge tone-info week-leave"><i class="bi bi-calendar2-x" aria-hidden="true"></i>@leave.Label</span>
+                            }
+                            @foreach (var x in cell)
+                            {
+                                var label = StatusDisplay.Of(StatusDisplay.Positions, x.Position);
+                                var editable = Model.CanEdit && x.StartAt > Model.Now;
+                                var swapping = d.Swaps.TryGetValue(x.Id, out var swapTo);
+                                var swapText = swapping ? "Đang đổi ca" + (swapTo != null ? " với " + swapTo : null) : null;
+                                d.Consent.TryGetValue(x.Id, out var ot);
+                                var otText = ot == null ? null : ot.Status == OvertimeConsentStatus.Accepted ? $"làm thêm {OvertimeConsentRules.MinutesText(ot.Minutes ?? 0)}, đã đồng ý"
+                                    : ot.Status == OvertimeConsentStatus.Declined ? "không đồng ý làm thêm" : $"làm thêm {OvertimeConsentRules.MinutesText(ot.Minutes ?? 0)}, chờ đồng ý";
+                                var otClass = ot?.Status == OvertimeConsentStatus.Pending ? " ot-pending" : ot?.Status == OvertimeConsentStatus.Declined ? " ot-declined" : null;
+                                <button type="button" class="status-badge tone-@label.Tone shift-chip@(otClass)" data-shift-edit="@x.Id" data-user="@x.UserId" data-position="@x.Position"
+                                        data-date="@x.StartAt.ToString("yyyy-MM-dd")" data-start="@x.StartAt.ToString("HH:mm")" data-end="@x.EndAt.ToString("HH:mm")" data-editable="@(editable ? "1" : "0")"
+                                        aria-label="@s.FullName, @label.Label, @Fmt.Time(x.StartAt) đến @Fmt.Time(x.EndAt)@(swapText != null ? ", " + swapText : null)@(otText != null ? ", " + otText : null)">
+                                    <span class="num">@Fmt.Time(x.StartAt)–@Fmt.Time(x.EndAt)</span><span class="shift-chip-sub">@label.Label</span>
+                                    @if (swapText != null) { <span class="shift-chip-sub shift-chip-swap"><i class="bi bi-arrow-left-right" aria-hidden="true"></i>@swapText</span> }
+                                    @if (ot != null)
+                                    {
+                                        <span class="shift-chip-sub shift-chip-ot" title="@ot.Reasons"><i class="bi @(ot.Status == OvertimeConsentStatus.Accepted ? "bi-check2" : ot.Status == OvertimeConsentStatus.Declined ? "bi-x-circle" : "bi-hourglass-split")" aria-hidden="true"></i>@(ot.Status == OvertimeConsentStatus.Pending ? "chờ đồng ý" : ot.Status == OvertimeConsentStatus.Declined ? "không đồng ý" : "đã đồng ý")</span>
+                                    }
+                                </button>
+                            }
+                            @if (Model.CanEdit && day >= today && leave?.Blocks != true)
+                            {
+                                <button type="button" class="btn btn-ghost btn-sm week-add" data-shift-new data-user="@s.Id" data-date="@day.ToString("yyyy-MM-dd")" aria-label="Thêm ca cho @s.FullName ngày @Fmt.Date(day)"><i class="bi bi-plus" aria-hidden="true"></i></button>
+                            }
+                        </td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+<p class="small text-muted mt-3">Ngày làm việc tính theo mốc 06:00 như ngày vận hành; ca bắt đầu sau nửa đêm thuộc ngày hôm trước. Ca đã bắt đầu hoặc đã có chấm công thì chỉ xem.
+    Ca có <i class="bi bi-arrow-left-right" aria-hidden="true"></i> đang có yêu cầu đổi ca chờ xử lý (xem ở trang <a href="/ops/shift-swaps?cinemaId=@d.CinemaId">Đổi ca</a>); sửa hoặc xóa ca đó thì yêu cầu mất hiệu lực.
+    Ca có giờ làm thêm cần nhân viên tự đồng ý trên trang Chấm công của họ: viền cam là đang chờ, viền đỏ là không đồng ý; sửa giờ hoặc đổi người thì nhân viên phải đồng ý lại.</p>
+
+@if (Model.CanEdit)
+{
+    <div class="modal fade" id="shift-modal" tabindex="-1" aria-labelledby="shift-title" aria-modal="true" role="dialog">
+        <div class="modal-dialog modal-dialog-centered">
+            <form asp-antiforgery="true" class="modal-content" method="post" action="/admin/work-shifts" data-api-form autocomplete="off" novalidate>
+                <div class="modal-header"><h2 class="modal-title" id="shift-title" data-shift-title>Thêm ca</h2></div>
+                <div class="modal-body">
+                    <input type="hidden" name="id" />
+                    <input type="hidden" name="cinemaId" value="@Model.Cinema.Id" />
+                    <div class="alert-ui tone-danger" role="alert" data-form-reasons hidden><i class="bi bi-x-octagon" aria-hidden="true"></i><ul class="mb-0 ps-3"></ul></div>
+                    <div class="alert-ui tone-warning" role="status" data-shift-overtime hidden><i class="bi bi-hourglass-split" aria-hidden="true"></i><span data-shift-overtime-text></span></div>
+                    <div class="form-grid cols-2">
+                        <div class="span-2">
+                            <label class="form-label" for="sh-user">Nhân viên <span class="req" aria-hidden="true">*</span></label>
+                            <select id="sh-user" name="userId" class="form-select" data-field="userId">
+                                @foreach (var u in Model.Users) { <option value="@u.Id">@u.FullName · @StatusDisplay.RoleLabel(u.Role)</option> }
+                            </select>
+                        </div>
+                        <div class="span-2">
+                            <label class="form-label" for="sh-pos">Vị trí <span class="req" aria-hidden="true">*</span></label>
+                            <select id="sh-pos" name="position" class="form-select">
+                                @foreach (var p in WorkPosition.All) { <option value="@p">@StatusDisplay.Of(StatusDisplay.Positions, p).Label</option> }
+                            </select>
+                        </div>
+                        <div class="span-2">
+                            <label class="form-label" for="sh-date">Ngày <span class="req" aria-hidden="true">*</span></label>
+                            <div class="date-field"><input id="sh-date" type="date" name="date" class="form-control" data-field="startAt" /><span class="date-display" aria-hidden="true"></span></div>
+                        </div>
+                        <div>
+                            <label class="form-label" for="sh-start">Bắt đầu <span class="req" aria-hidden="true">*</span></label>
+                            <div class="date-field"><input id="sh-start" type="time" name="startTime" class="form-control" step="300" /><span class="date-display" aria-hidden="true"></span></div>
+                        </div>
+                        <div>
+                            <label class="form-label" for="sh-end">Kết thúc <span class="req" aria-hidden="true">*</span></label>
+                            <div class="date-field"><input id="sh-end" type="time" name="endTime" class="form-control" step="300" data-field="endAt" aria-describedby="sh-end-help" /><span class="date-display" aria-hidden="true"></span></div>
+                            <div class="form-text" id="sh-end-help">Sớm hơn giờ bắt đầu là qua nửa đêm.</div>
+                        </div>
+                        <div class="span-2">
+                            <label class="form-label" for="sh-note">Ghi chú</label>
+                            <input id="sh-note" name="note" class="form-control" maxlength="200" />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-danger me-auto" data-shift-delete hidden><i class="bi bi-trash3" aria-hidden="true"></i>Xóa ca</button>
+                    <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-primary" data-shift-save><i class="bi bi-check2" aria-hidden="true"></i>Lưu</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+@section Scripts {
+    <script src="~/js/pages/staff.js" asp-append-version="true"></script>
+}

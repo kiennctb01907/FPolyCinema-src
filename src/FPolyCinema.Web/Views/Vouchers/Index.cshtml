@@ -1,0 +1,35 @@
+@model VoucherListVm
+@using FPolyCinema.Web.Domain.Rules
+@* A11. Voucher (SPEC 3.15-04): tìm theo mã, lọc nguồn và tình trạng; chỉ quản lý rạp. *@
+@{
+    Layout = "_LayoutAdmin";
+    ViewData["Title"] = "Voucher";
+    ViewData["Crumbs"] = new List<Crumb> { new("Bán hàng"), new("Voucher") };
+    var header = new PageHeaderVm
+    {
+        Title = "Voucher",
+        Description = "Mã giảm giá khuyến mãi, voucher bồi thường, doanh nghiệp và quà sinh nhật. Mỗi hóa đơn dùng một voucher, không quy đổi tiền mặt.",
+        Crumbs = new() { new("Bán hàng"), new("Voucher") },
+    };
+    header.Actions = @<a class="btn btn-primary" href="/admin/vouchers/create"><i class="bi bi-plus-lg" aria-hidden="true"></i>Tạo voucher</a>;
+    var sources = FPolyCinema.Web.Domain.Constants.VoucherSource.All.Select(s => (s, VoucherText.SourceLabel(s))).ToList();
+    var statuses = VoucherAdminRules.Statuses.Select(s => (s, VoucherText.StatusLabel(s).Label)).ToList();
+    var filter = new FilterBarVm
+    {
+        SearchValue = Model.Query, SearchLabel = "Tìm theo mã voucher", SearchPlaceholder = "Ví dụ: KM",
+        Selects = new()
+        {
+            new FilterSelect("source", "Nguồn", sources, Model.Source, "Mọi nguồn"),
+            new FilterSelect("status", "Tình trạng", statuses, Model.Status, "Mọi tình trạng"),
+        },
+        HasFilter = Model.HasFilter, ClearUrl = "/admin/vouchers",
+    };
+}
+<partial name="_PageHeader" model="header" />
+<partial name="_FilterBar" model="filter" />
+<div data-region data-url="@QueryUrl.Current(Context.Request)">
+    <partial name="_TableSkeleton" model="@("vouchers")" />
+    <div data-region-content>
+        <partial name="_Table" model="Model" />
+    </div>
+</div>

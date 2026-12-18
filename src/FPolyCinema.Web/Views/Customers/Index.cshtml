@@ -1,0 +1,32 @@
+@model CustomerListVm
+@* A12. Khách hàng thành viên (SPEC 3.15-05): tìm theo tên, mã thành viên, số điện thoại, email; lọc hạng và trạng thái. Email và số điện thoại được che bớt. *@
+@{
+    Layout = "_LayoutAdmin";
+    ViewData["Title"] = "Khách hàng";
+    ViewData["Crumbs"] = new List<Crumb> { new("Bán hàng"), new("Khách hàng") };
+    var header = new PageHeaderVm
+    {
+        Title = "Khách hàng",
+        Description = "Thành viên đã đăng ký: hạng, điểm, ví. Email và số điện thoại được che bớt; mở chi tiết để xem đầy đủ (lần xem được ghi nhật ký).",
+        Crumbs = new() { new("Bán hàng"), new("Khách hàng") },
+    };
+    var tiers = FPolyCinema.Web.Domain.Constants.LoyaltyTier.All.Select(t => (t, StatusDisplay.Of(StatusDisplay.Tier, t).Label)).ToList();
+    var filter = new FilterBarVm
+    {
+        SearchValue = Model.Query, SearchLabel = "Tìm theo tên, mã thành viên, số điện thoại hoặc email", SearchPlaceholder = "Ví dụ: TV00000001 hoặc 0901",
+        Selects = new()
+        {
+            new FilterSelect("tier", "Hạng", tiers, Model.Tier, "Mọi hạng"),
+            new FilterSelect("status", "Trạng thái", new List<(string, string)> { ("active", "Đang hoạt động"), ("inactive", "Đã khóa") }, Model.Status),
+        },
+        HasFilter = Model.HasFilter, ClearUrl = "/admin/customers",
+    };
+}
+<partial name="_PageHeader" model="header" />
+<partial name="_FilterBar" model="filter" />
+<div data-region data-url="@QueryUrl.Current(Context.Request)">
+    <partial name="_TableSkeleton" model="@("customers")" />
+    <div data-region-content>
+        <partial name="_Table" model="Model" />
+    </div>
+</div>

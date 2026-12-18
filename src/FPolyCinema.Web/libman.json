@@ -1,0 +1,19 @@
+{
+  "version": "1.0",
+  "defaultProvider": "unpkg",
+  "libraries": [
+    { "library": "bootstrap@5.3.3", "destination": "wwwroot/lib/bootstrap/", "files": [ "dist/css/bootstrap.min.css", "dist/css/bootstrap.min.css.map", "dist/js/bootstrap.bundle.min.js", "dist/js/bootstrap.bundle.min.js.map", "LICENSE" ] },
+    { "library": "bootstrap-icons@1.11.3", "destination": "wwwroot/lib/bootstrap-icons/", "files": [ "font/bootstrap-icons.min.css", "font/fonts/bootstrap-icons.woff", "font/fonts/bootstrap-icons.woff2", "LICENSE" ] },
+    { "library": "chart.js@4.4.9", "destination": "wwwroot/lib/chart.js/", "files": [ "dist/chart.umd.js", "LICENSE.md" ] },
+    { "library": "html5-qrcode@2.3.8", "destination": "wwwroot/lib/html5-qrcode/", "files": [ "html5-qrcode.min.js", "LICENSE" ] },
+    { "library": "@fontsource/be-vietnam-pro@5.2.5", "destination": "wwwroot/lib/be-vietnam-pro/", "files": [
+      "files/be-vietnam-pro-vietnamese-400-normal.woff2", "files/be-vietnam-pro-latin-ext-400-normal.woff2", "files/be-vietnam-pro-latin-400-normal.woff2",
+      "files/be-vietnam-pro-vietnamese-500-normal.woff2", "files/be-vietnam-pro-latin-ext-500-normal.woff2", "files/be-vietnam-pro-latin-500-normal.woff2",
+      "files/be-vietnam-pro-vietnamese-600-normal.woff2", "files/be-vietnam-pro-latin-ext-600-normal.woff2", "files/be-vietnam-pro-latin-600-normal.woff2",
+      "files/be-vietnam-pro-vietnamese-700-normal.woff2", "files/be-vietnam-pro-latin-ext-700-normal.woff2", "files/be-vietnam-pro-latin-700-normal.woff2", "LICENSE" ] },
+    { "library": "@microsoft/signalr@8.0.7", "destination": "wwwroot/lib/signalr/", "files": [ "dist/browser/signalr.min.js" ] },
+    { "library": "jquery@3.7.1", "destination": "wwwroot/lib/jquery/", "files": [ "dist/jquery.min.js", "LICENSE.txt" ] },
+    { "library": "jquery-validation@1.21.0", "destination": "wwwroot/lib/jquery-validation/", "files": [ "dist/jquery.validate.min.js", "LICENSE.md" ] },
+    { "library": "jquery-validation-unobtrusive@4.0.0", "destination": "wwwroot/lib/jquery-validation-unobtrusive/", "files": [ "dist/jquery.validate.unobtrusive.min.js" ] }
+  ]
+}

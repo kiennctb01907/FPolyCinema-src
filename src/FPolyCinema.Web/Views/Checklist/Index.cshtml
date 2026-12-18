@@ -1,0 +1,164 @@
+@model ChecklistVm
+@* Kiểm tra mở và đóng rạp /ops/checklist (UI A18, SPEC 3.17-13..16): mục chia theo khu vực, mục theo phòng tách từng phòng; kết quả mới nhất;
+   ghi Đạt/Không đạt hoặc số đo; không đạt phải ghi chú; kiểm lại thì ghi thêm; hoàn tất khi đủ mục bắt buộc. Ngày đã qua chỉ xem. *@
+@{
+    Layout = "_LayoutAdmin";
+    var d = Model.Data;
+    var kindLabel = StatusDisplay.Of(StatusDisplay.ChecklistKinds, d.Kind).Label;
+    ViewData["Title"] = "Kiểm tra " + kindLabel.ToLowerInvariant();
+    ViewData["Crumbs"] = new List<Crumb> { new("Tổng quan"), new("Kiểm tra rạp") };
+    string Url(string kind, DateTime date) => $"/ops/checklist?cinemaId={Model.Cinema.Id}&kind={kind}&date={date:yyyy-MM-dd}";
+    var status = d.Run?.CompletedAt != null ? $"Đã hoàn tất bởi {d.CompleterName} lúc {Fmt.DateTime(d.Run.CompletedAt)}"
+        : d.Run != null ? $"Đang làm, bắt đầu bởi {d.StarterName} lúc {Fmt.DateTime(d.Run.StartedAt)}" : "Chưa làm";
+    int i = 0;
+}
+<partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Kiểm tra " + kindLabel.ToLowerInvariant(), Description = $"{Model.Cinema.Name} · ngày vận hành {Fmt.WeekdayDate(d.Date)} · {status}", Crumbs = new() { new("Tổng quan"), new("Kiểm tra rạp") } })" />
+<form class="filter-bar" method="get" action="/ops/checklist">
+    @if (Model.Cinemas.Count > 1)
+    {
+        <label class="visually-hidden" for="ck-cinema">Rạp</label>
+        <select id="ck-cinema" name="cinemaId" class="form-select">
+            @foreach (var c in Model.Cinemas) { <option value="@c.Id" selected="@(c.Id == Model.Cinema.Id)">@c.Name</option> }
+        </select>
+    }
+    else
+    {
+        <input type="hidden" name="cinemaId" value="@Model.Cinema.Id" />
+    }
+    <div class="btn-group" role="group" aria-label="Loại kiểm tra">
+        @foreach (var k in ChecklistKind.All)
+        {
+            <a class="btn @(k == d.Kind ? "btn-primary" : "btn-secondary")" href="@Url(k, d.Date)" aria-current="@(k == d.Kind ? "page" : null)">@StatusDisplay.Of(StatusDisplay.ChecklistKinds, k).Label</a>
+        }
+    </div>
+    <input type="hidden" name="kind" value="@d.Kind" />
+    <div class="date-field">
+        <label class="visually-hidden" for="ck-date">Ngày</label>
+        <input id="ck-date" type="date" name="date" class="form-control" value="@d.Date.ToString("yyyy-MM-dd")" /><span class="date-display" aria-hidden="true"></span>
+    </div>
+    <button type="submit" class="btn btn-secondary">Xem</button>
+</form>
+
+@if (d.Lines.Count == 0)
+{
+    <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-ui-checks", Title = "Rạp chưa có danh mục kiểm tra", Text = Model.IsManager ? "Lập danh mục hoặc nạp danh mục mẫu để bắt đầu. Khi chưa có danh mục, khách vẫn vào phòng bình thường." : "Nhờ quản lý rạp lập danh mục kiểm tra. Khi chưa có danh mục, khách vẫn vào phòng bình thường.", ActionLabel = Model.IsManager ? "Mở danh mục kiểm tra" : null, ActionUrl = Model.IsManager ? $"/admin/checklist-items?cinemaId={Model.Cinema.Id}" : null, ActionIcon = "bi-ui-checks" })" />
+}
+else
+{
+    @if (d.Kind == ChecklistKind.Opening)
+    {
+        @if (d.RoomBlockers.Count > 0)
+        {
+            <div class="alert-ui tone-danger" role="status"><i class="bi bi-door-closed" aria-hidden="true"></i>
+                <div><p class="fw-semibold mb-1">Phòng chưa đủ điều kiện đón khách</p>
+                    <ul class="mb-0 ps-3">@foreach (var (room, reasons) in d.RoomBlockers) { <li><strong>@room</strong>: @reasons.Count mục chưa đạt</li> }</ul></div>
+            </div>
+        }
+        else
+        {
+            <div class="alert-ui tone-success" role="status"><i class="bi bi-door-open" aria-hidden="true"></i>Mọi phòng đã đạt các mục bắt buộc, khách được vào phòng.</div>
+        }
+    }
+    @if (d.AreaWarnings.Count > 0)
+    {
+        <div class="alert-ui tone-warning" role="status"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>Mục bắt buộc không đạt: @string.Join("; ", d.AreaWarnings). Quản lý tạm ngừng món hoặc khu vực liên quan.</div>
+    }
+    @if (d.SystemChecks.Count > 0)
+    {
+        <section class="card-ui card-ui-body mb-4" aria-labelledby="ck-system">
+            <h2 class="card-ui-title" id="ck-system">Hệ thống tự kiểm</h2>
+            <ul class="ops-list">
+                @foreach (var s in d.SystemChecks)
+                {
+                    <li><span class="ops-main"><i class="bi @(s.Ok ? "bi-check-circle-fill text-success-fg" : "bi-x-circle-fill text-danger-fg")" aria-hidden="true"></i> <strong>@s.Label</strong><span class="ops-sub">@s.Detail</span></span>
+                        <span class="status-badge tone-@(s.Ok ? "success" : "danger")">@(s.Ok ? "Đạt" : "Chưa đạt")</span></li>
+                }
+            </ul>
+        </section>
+    }
+    <form asp-antiforgery="true" method="post" action="/ops/checklist/results" data-api-form data-checklist autocomplete="off" novalidate>
+        <input type="hidden" name="cinemaId" value="@Model.Cinema.Id" />
+        <input type="hidden" name="kind" value="@d.Kind" />
+        <div class="alert-ui tone-danger" role="alert" data-form-reasons hidden><i class="bi bi-x-octagon" aria-hidden="true"></i><ul class="mb-0 ps-3"></ul></div>
+        @foreach (var area in d.Lines.GroupBy(l => l.Point.Area))
+        {
+            <section class="card-ui mb-4" aria-labelledby="ck-area-@area.Key">
+                <h2 class="card-section-title px-4 pt-4" id="ck-area-@area.Key">@StatusDisplay.Of(StatusDisplay.ChecklistAreas, area.Key).Label</h2>
+                <div class="table-wrap border-0">
+                    <table class="data-table checklist-table">
+                        <caption class="visually-hidden">Mục kiểm tra khu vực @StatusDisplay.Of(StatusDisplay.ChecklistAreas, area.Key).Label</caption>
+                        <thead><tr><th scope="col">Nội dung</th><th scope="col">Kết quả mới nhất</th>@if (d.Editable) { <th scope="col">Ghi kết quả</th><th scope="col">Ghi chú</th> }</tr></thead>
+                        <tbody>
+                            @foreach (var l in area)
+                            {
+                                var item = l.Item;
+                                var r = l.Latest;
+                                bool range = ChecklistRules.HasRange(item.MinValue, item.MaxValue);
+                                var rangeText = range ? $"{(item.MinValue is decimal mn ? Fmt.Decimal(mn) : "…")}–{(item.MaxValue is decimal mx ? Fmt.Decimal(mx) : "…")} {item.Unit}" : null;
+                                <tr class="@(r is { Passed: false } ? "is-failed" : null)">
+                                    <th scope="row">
+                                        <span class="cell-main">@l.Point.Label</span>
+                                        <span class="d-block cell-sub">@(item.Required ? "Bắt buộc" : "Nhắc")@(rangeText != null ? $" · cho phép {rangeText}" : null)</span>
+                                    </th>
+                                    <td>
+                                        @if (r == null)
+                                        {
+                                            <span class="status-badge tone-neutral">Chưa kiểm</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="status-badge tone-@(r.Passed ? "success" : "danger")">@(r.Passed ? "Đạt" : "Không đạt")@(r.Value is decimal v ? $" · {Fmt.Decimal(v)} {item.Unit}" : null)</span>
+                                            <span class="d-block cell-sub">@l.CheckerName · <span class="num">@Fmt.Time(r.RecordedAt)</span>@(r.Note != null ? $" · {r.Note}" : null)</span>
+                                        }
+                                    </td>
+                                    @if (d.Editable)
+                                    {
+                                        <td>
+                                            <input type="hidden" name="results[@i].itemId" value="@item.Id" />
+                                            <input type="hidden" name="results[@i].auditoriumId" value="@l.Point.AuditoriumId" />
+                                            @if (range)
+                                            {
+                                                <div class="input-unit"><input type="number" step="0.1" name="results[@i].value" class="form-control form-control-sm" aria-label="Số đo: @l.Point.Label" /><span>@item.Unit</span></div>
+                                            }
+                                            else
+                                            {
+                                                <div class="btn-group btn-group-sm" role="radiogroup" aria-label="Kết quả: @l.Point.Label">
+                                                    <input type="radio" class="btn-check" name="results[@i].passed" id="ck-@i-y" value="true" /><label class="btn btn-outline-success" for="ck-@i-y">Đạt</label>
+                                                    <input type="radio" class="btn-check" name="results[@i].passed" id="ck-@i-n" value="false" /><label class="btn btn-outline-danger" for="ck-@i-n">Không đạt</label>
+                                                </div>
+                                            }
+                                        </td>
+                                        <td><input name="results[@i].note" class="form-control form-control-sm" maxlength="300" aria-label="Ghi chú: @l.Point.Label" placeholder="Khi không đạt" /></td>
+                                    }
+                                </tr>
+                                i++;
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+        @if (d.Editable)
+        {
+            <div class="form-actions-sticky">
+                <span class="me-auto small text-muted">@(d.Missing.Count == 0 ? "Đã đủ các mục bắt buộc." : $"Còn {d.Missing.Count} mục bắt buộc chưa kiểm.")</span>
+                <button type="submit" class="btn btn-secondary"><i class="bi bi-save" aria-hidden="true"></i>Lưu kết quả</button>
+                @if (d.Run?.CompletedAt == null)
+                {
+                    <button type="button" class="btn btn-primary" data-checklist-complete disabled="@(d.Missing.Count > 0 || d.Run == null)"><i class="bi bi-check2-all" aria-hidden="true"></i>Hoàn tất</button>
+                }
+            </div>
+        }
+        else
+        {
+            <p class="small text-muted">Ngày đã qua chỉ xem. Kết quả không sửa được; muốn kiểm lại thì ghi kết quả mới trong ngày vận hành hiện tại.</p>
+        }
+    </form>
+    <form asp-antiforgery="true" method="post" action="/ops/checklist/complete" data-api-form data-checklist-complete-form hidden>
+        <input type="hidden" name="cinemaId" value="@Model.Cinema.Id" />
+        <input type="hidden" name="kind" value="@d.Kind" />
+    </form>
+}
+@section Scripts {
+    <script src="~/js/pages/staff.js" asp-append-version="true"></script>
+}

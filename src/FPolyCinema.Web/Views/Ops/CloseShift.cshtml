@@ -1,0 +1,47 @@
+@model CloseOtherShiftVm
+@* Quản lý đóng thay ca bị bỏ quên (UI A7-07, SPEC 3.16-18): đếm tiền theo mệnh giá, ghi lý do, xác nhận rồi sang biên bản.
+   Giữ đóng ca mù: không hiện số hệ thống tính trước khi xác nhận. *@
+@{
+    Layout = "_LayoutAdmin";
+    ViewData["Title"] = "Đóng thay ca";
+    ViewData["Crumbs"] = new List<Crumb> { new("Tổng quan"), new("Vận hành ca", "/ops"), new("Đóng thay ca") };
+}
+<div class="form-card">
+    <partial name="_PageHeader" model="@(new PageHeaderVm { Title = $"Đóng thay ca {Model.Shift.TerminalCode}", Description = $"Ca của {Model.UserName} tại {Model.CinemaName}, mở lúc {Fmt.DateTime(Model.Shift.OpenedAt)}. Dùng khi người giữ ca không tự đóng được." })" />
+    <div class="card-ui card-ui-body">
+        <partial name="_Stepper" model="@(new StepperVm { Steps = new List<string> { "Đếm tiền", "Xác nhận", "Biên bản" }, Current = 1 })" />
+        <form class="mt-4" data-close-form data-close-url="/ops/shifts/@Model.Shift.Id/close" novalidate autocomplete="off">
+            <section data-step="1">
+                <h2 class="h6">Bước 1 · Đếm tiền theo mệnh giá</h2>
+                <p class="text-muted">Đếm toàn bộ tiền mặt còn trong ngăn kéo của máy. Hệ thống chỉ hiện số cần có sau khi bạn xác nhận.</p>
+                <partial name="_DenomTable" model="Model.Denominations" />
+                <div class="d-flex justify-content-between mt-4">
+                    <a class="btn btn-ghost" href="/ops"><i class="bi bi-arrow-left" aria-hidden="true"></i>Về trang Vận hành ca</a>
+                    <button type="button" class="btn btn-primary" data-next>Tiếp tục<i class="bi bi-arrow-right" aria-hidden="true"></i></button>
+                </div>
+            </section>
+            <section data-step="2" hidden>
+                <h2 class="h6">Bước 2 · Xác nhận</h2>
+                <p>Tổng tiền bạn đếm được: <strong class="money fs-4" data-count-total-confirm>0 ₫</strong></p>
+                <label class="form-label" for="close-reason">Lý do đóng thay <span class="req" aria-hidden="true">*</span></label>
+                <textarea id="close-reason" name="reason" rows="2" maxlength="300" class="form-control" required aria-describedby="close-reason-error" placeholder="Ví dụ: thu ngân quên đóng ca tối qua"></textarea>
+                <span class="field-error" id="close-reason-error" data-reason-error hidden></span>
+                <ul class="consequences mt-3">
+                    <li>Sau khi xác nhận, ca được chốt và biên bản không sửa được.</li>
+                    <li>Chênh lệch ghi theo tên @Model.UserName; nhật ký thao tác ghi tên bạn và lý do.</li>
+                    @if (Model.WaitingBills > 0)
+                    {
+                        <li>@Model.WaitingBills hóa đơn chưa thanh toán của ca sẽ bị hủy, ghế đang giữ được trả lại.</li>
+                    }
+                </ul>
+                <div class="d-flex justify-content-between mt-4">
+                    <button type="button" class="btn btn-ghost" data-prev><i class="bi bi-arrow-left" aria-hidden="true"></i>Đếm lại</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-lock" aria-hidden="true"></i>Xác nhận và đóng ca</button>
+                </div>
+            </section>
+        </form>
+    </div>
+</div>
+@section Scripts {
+    <script src="~/js/pages/shift.js" asp-append-version="true"></script>
+}

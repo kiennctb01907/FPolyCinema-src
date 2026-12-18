@@ -1,0 +1,69 @@
+@model InfoPageVm
+@* Câu hỏi thường gặp (SPEC 3.22-18, UI C11-02): ô tìm câu hỏi lọc ngay trên trình duyệt (trạng thái "Không tìm thấy câu hỏi phù hợp"),
+   các nhóm dạng accordion, cuối mỗi nhóm có liên kết sang trang chi tiết. Câu trả lời có số liệu đọc từ cấu hình. *@
+@{
+    ViewData["Title"] = "Câu hỏi thường gặp";
+    var r = Model.Rules;
+}
+<partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Câu hỏi thường gặp", Description = "Giải đáp nhanh về đặt vé, thanh toán, hủy vé, thành viên và trải nghiệm tại rạp.", Crumbs = new() { new("Trang chủ", "/"), new("Câu hỏi thường gặp") } })" />
+<div class="faq-search search-box" role="search">
+    <i class="bi bi-search" aria-hidden="true"></i>
+    <label class="visually-hidden" for="faq-q">Tìm câu hỏi</label>
+    <input type="search" class="form-control" id="faq-q" placeholder="Nhập từ khóa, ví dụ: hủy vé, điểm, trẻ em" autocomplete="off" data-faq-search />
+</div>
+<div data-faq>
+    <section class="faq-group" aria-labelledby="faq-dat-ve" data-faq-group>
+        <h2 id="faq-dat-ve">Đặt vé</h2>
+        <div class="accordion-ui">
+            <details data-faq-item><summary>Tôi đặt vé online như thế nào?</summary><div class="accordion-ui-body"><p>Chọn phim và suất chiếu ở trang Phim, Rạp hoặc Lịch chiếu, chọn ghế trên sơ đồ, thêm bắp nước nếu muốn rồi thanh toán. Bạn cần đăng nhập tài khoản thành viên để giữ ghế và thanh toán.</p></div></details>
+            <details data-faq-item><summary>Ghế tôi chọn được giữ bao lâu?</summary><div class="accordion-ui-body"><p>Ghế được giữ <span class="num">@r.SeatHoldMinutes</span> phút kể từ lần chọn đầu tiên. Đổi ghế không làm tăng thời gian giữ; hết giờ mà chưa thanh toán thì ghế được trả lại.</p></div></details>
+            <details data-faq-item><summary>Tôi có cần in vé không?</summary><div class="accordion-ui-body"><p>Không. Sau khi thanh toán, bạn nhận email kèm vé điện tử có mã QR; đưa mã cho nhân viên soát vé ở cửa phòng chiếu.</p></div></details>
+        </div>
+        <a class="faq-group-link" href="/policies/transactions#nhan-ve">Xem Điều khoản giao dịch <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+    </section>
+    <section class="faq-group" aria-labelledby="faq-thanh-toan" data-faq-group>
+        <h2 id="faq-thanh-toan">Thanh toán</h2>
+        <div class="accordion-ui">
+            <details data-faq-item><summary>Tôi thanh toán bằng cách nào?</summary><div class="accordion-ui-body"><p>Bạn chuyển khoản bằng mã VietQR hoặc trả bằng số dư Ví FPoly. Có thể dùng thêm điểm thành viên (tối đa <span class="num">@r.MaxPointsRedeemPercent%</span> giá trị hóa đơn) và một voucher.</p></div></details>
+            <details data-faq-item><summary>Giá vé đã gồm thuế chưa?</summary><div class="accordion-ui-body"><p>Đã gồm. Giá vé có thuế giá trị gia tăng <span class="num">@r.TicketVatPercent.ToString("0.#", Fmt.Vi)%</span>, bắp nước <span class="num">@r.FnbVatPercent.ToString("0.#", Fmt.Vi)%</span>; giá hiển thị là số tiền cuối cùng bạn trả.</p></div></details>
+        </div>
+        <a class="faq-group-link" href="/policies/transactions#thanh-toan">Xem phương thức thanh toán <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+    </section>
+    <section class="faq-group" aria-labelledby="faq-huy-ve" data-faq-group>
+        <h2 id="faq-huy-ve">Hủy vé và hoàn tiền</h2>
+        <div class="accordion-ui">
+            <details data-faq-item><summary>Tôi có tự hủy vé được không?</summary><div class="accordion-ui-body"><p>Được, với vé mua online khi còn ít nhất <span class="num">@Fmt.Duration(r.SelfCancelMinMinutesBeforeStart)</span> trước giờ chiếu, chưa có ghế nào vào cửa và tối đa <span class="num">@r.SelfCancelMaxPerMonth</span> lần mỗi tháng.</p></div></details>
+            <details data-faq-item><summary>Tiền hoàn về đâu?</summary><div class="accordion-ui-body"><p>Toàn bộ số đã trả được hoàn vào Ví FPoly ngay khi hủy thành công; voucher và điểm đã dùng được trả lại.</p></div></details>
+            <details data-faq-item><summary>Rạp hủy suất chiếu thì sao?</summary><div class="accordion-ui-body"><p>Bạn được hoàn toàn bộ số đã trả theo phương thức gốc và nhận voucher bồi thường <span class="money">@Fmt.Money(r.CompensationVoucherAmount)</span>, dùng trong <span class="num">@r.CompensationVoucherValidDays</span> ngày.</p></div></details>
+        </div>
+        <a class="faq-group-link" href="/policies/cancellation">Xem Chính sách hủy vé <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+    </section>
+    <section class="faq-group" aria-labelledby="faq-thanh-vien" data-faq-group>
+        <h2 id="faq-thanh-vien">Thành viên và ưu đãi</h2>
+        <div class="accordion-ui">
+            <details data-faq-item><summary>Tích điểm như thế nào?</summary><div class="accordion-ui-body"><p>Mỗi hóa đơn hoàn tất được cộng điểm theo phần trả bằng tiền mặt, chuyển khoản hoặc ví: @string.Join(", ", r.PointEarnPercent.OrderBy(p => p.Value).Select(p => StatusDisplay.Of(StatusDisplay.Tier, p.Key).Label + " " + p.Value + "%")). 1 điểm = <span class="money">@Fmt.Money(r.PointValueVnd)</span>.</p></div></details>
+            <details data-faq-item><summary>Làm sao để lên hạng VIP, VVIP?</summary><div class="accordion-ui-body"><p>Hạng xét theo chi tiêu 12 tháng gần nhất: từ <span class="money">@Fmt.Money(r.TierVipSpend12Months)</span> là VIP, từ <span class="money">@Fmt.Money(r.TierVvipSpend12Months)</span> là VVIP.</p></div></details>
+            <details data-faq-item><summary>Tôi nhận quà sinh nhật khi nào?</summary><div class="accordion-ui-body"><p>Trong tháng sinh nhật, nếu tài khoản có ngày sinh, bạn nhận một voucher theo hạng (@string.Join(", ", r.BirthdayVoucherAmount.OrderBy(p => p.Value).Select(p => StatusDisplay.Of(StatusDisplay.Tier, p.Key).Label + " " + Fmt.Money(p.Value)))), mỗi năm một lần, kèm thông báo và email.</p></div></details>
+            <details data-faq-item><summary>Tôi dùng nhiều voucher cho một đơn được không?</summary><div class="accordion-ui-body"><p>Không. Mỗi hóa đơn dùng một voucher, không cộng dồn và không quy đổi thành tiền mặt.</p></div></details>
+        </div>
+        <a class="faq-group-link" href="/membership">Xem Quyền lợi thành viên <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+    </section>
+    <section class="faq-group" aria-labelledby="faq-tai-rap" data-faq-group>
+        <h2 id="faq-tai-rap">Tại rạp</h2>
+        <div class="accordion-ui">
+            <details data-faq-item><summary>Trẻ em được xem suất chiếu muộn không?</summary><div class="accordion-ui-body"><p>Trẻ em dưới 13 tuổi chỉ xem suất kết thúc trước <span class="num">@Fmt.Time(r.ChildU13LatestEnd)</span>, dưới 16 tuổi chỉ xem suất kết thúc trước <span class="num">@Fmt.Time(r.ChildU16LatestEnd)</span>.</p></div></details>
+            <details data-faq-item><summary>Tôi cần mang giấy tờ gì khi xem phim T13 trở lên?</summary><div class="accordion-ui-body"><p>Nhân viên có thể đề nghị bạn xuất trình CCCD hoặc VNeID khi vào phòng chiếu phim có nhãn T13, T16, T18.</p></div></details>
+            <details data-faq-item><summary>Vé giảm giá cho người cao tuổi, trẻ em mua ở đâu?</summary><div class="accordion-ui-body"><p>Các loại vé giảm giá theo luật chỉ bán tại quầy để nhân viên kiểm tra giấy tờ.</p></div></details>
+            <details data-faq-item><summary>Tôi đánh giá phim được khi nào?</summary><div class="accordion-ui-body"><p>Sau khi bạn đã xem phim tại rạp (vé đã được soát vào phòng), mở trang phim và chấm điểm ở khối Đánh giá.</p></div></details>
+        </div>
+        <a class="faq-group-link" href="/policies/terms#phan-loai">Xem Điều khoản sử dụng <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+    </section>
+    <div data-faq-empty hidden>
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-search", Title = "Không tìm thấy câu hỏi phù hợp", Text = "Bạn thử từ khóa khác hoặc liên hệ với chúng tôi để được hỗ trợ.", ActionLabel = "Liên hệ", ActionUrl = "/contact", ActionIcon = "bi-envelope" })" />
+    </div>
+</div>
+<p class="mt-5 text-muted">Chưa tìm được câu trả lời? <a href="/contact">Liên hệ với chúng tôi</a>.</p>
+
+@section Scripts {
+    <script src="~/js/pages/faq.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,32 @@
+@model PersonListVm
+@* A25. Nghệ sĩ (SPEC 3.23-14, UI A25-01): danh sách theo mẫu A2 – lọc khu vực, trạng thái, tìm theo tên; bảng có ảnh tròn 40px, tên, khu vực, số phim, trạng thái. *@
+@{
+    Layout = "_LayoutAdmin";
+    ViewData["Title"] = "Nghệ sĩ";
+    ViewData["Crumbs"] = new List<Crumb> { new("Phim và lịch chiếu"), new("Nghệ sĩ") };
+    var header = new PageHeaderVm
+    {
+        Title = "Nghệ sĩ",
+        Description = "Đạo diễn và diễn viên gắn với phim, hiện ở trang chi tiết phim và trang Nghệ sĩ của web khách.",
+        Crumbs = new() { new("Phim và lịch chiếu"), new("Nghệ sĩ") },
+    };
+    header.Actions = @<a class="btn btn-primary" href="/admin/people/create"><i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm nghệ sĩ</a>;
+    var filter = new FilterBarVm
+    {
+        SearchValue = Model.Q, SearchLabel = "Tìm theo tên", SearchPlaceholder = "Gõ có dấu hoặc không dấu",
+        Selects = new()
+        {
+            new FilterSelect("region", "Khu vực", PersonRegion.All.Select(r => (r, PersonRegion.Display(r))).ToList(), Model.Region, "Tất cả khu vực"),
+            new FilterSelect("status", "Trạng thái", new List<(string, string)> { ("active", "Đang hoạt động"), ("inactive", "Ngưng") }, Model.Status),
+        },
+        HasFilter = Model.HasFilter, ClearUrl = "/admin/people",
+    };
+}
+<partial name="_PageHeader" model="header" />
+<partial name="_FilterBar" model="filter" />
+<div data-region data-url="@QueryUrl.Current(Context.Request)">
+    <partial name="_TableSkeleton" model="@("person")" />
+    <div data-region-content>
+        <partial name="~/Views/PeopleAdmin/_Table.cshtml" model="Model" />
+    </div>
+</div>

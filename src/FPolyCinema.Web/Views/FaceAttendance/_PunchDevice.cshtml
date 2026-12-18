@@ -1,0 +1,14 @@
+@model PunchDeviceVm
+@* Máy của một lần chấm (UI A23-05, SPEC 3.25-09): icon điện thoại hoặc máy chấm công; lần gửi bù có nhãn "Gửi bù" và giờ của máy khi lệch từ 1 phút. *@
+@{
+    var x = Model.Punch;
+}
+<span class="text-nowrap"><i class="bi @(Model.Phone ? "bi-phone" : "bi-tablet")" aria-hidden="true"></i><span class="visually-hidden">@(Model.Phone ? "Điện thoại" : "Máy chấm công")</span> @Model.Name</span>
+@if (x.Offline)
+{
+    <span class="status-badge tone-info">Gửi bù</span>
+    @if (x.ClientAt is DateTime c && Math.Abs((c - x.AttemptAt).TotalMinutes) >= 1)
+    {
+        <span class="d-block cell-sub num">Giờ của máy @Fmt.DateTime(c)</span>
+    }
+}

@@ -1,0 +1,89 @@
+@model DayCloseIndexVm
+@* Chốt sổ ngày /ops/day-close (UI A15, SPEC 3.16-08..16): ngày cần chốt tiếp theo và các ngày đã chốt của một rạp. *@
+@{
+    Layout = "_LayoutAdmin";
+    ViewData["Title"] = "Chốt sổ ngày";
+    ViewData["Crumbs"] = new List<Crumb> { new("Tổng quan"), new("Chốt sổ ngày") };
+    var first = Model.Rows.Count == 0;
+}
+<partial name="_PageHeader" model="@(new PageHeaderVm { Title = "Chốt sổ ngày", Description = $"{Model.Cinema.Name} · đối soát tiền mặt, chuyển khoản và ví theo từng ngày (06:00 đến 06:00 hôm sau).", Crumbs = new() { new("Tổng quan"), new("Chốt sổ ngày") } })" />
+@if (Model.Cinemas.Count > 1)
+{
+    <form class="filter-bar" method="get" action="/ops/day-close">
+        <label class="visually-hidden" for="dc-cinema">Rạp</label>
+        <select id="dc-cinema" name="cinemaId" class="form-select">
+            @foreach (var c in Model.Cinemas)
+            {
+                <option value="@c.Id" selected="@(c.Id == Model.Cinema.Id)">@c.Name</option>
+            }
+        </select>
+        <button type="submit" class="btn btn-secondary">Xem</button>
+    </form>
+}
+<section class="card-ui card-ui-body mb-4" aria-labelledby="dc-next">
+    <h2 class="card-ui-title" id="dc-next">@(first ? "Chốt ngày đầu tiên" : $"Ngày cần chốt tiếp theo: {Fmt.WeekdayDate(Model.NextDate)}")</h2>
+    @if (Model.NotYetReason != null)
+    {
+        <p class="text-muted mb-0">@Model.NotYetReason Rạp đã chốt đến ngày @Fmt.Date(Model.NextDate.AddDays(-1)).</p>
+    }
+    else
+    {
+        <form class="d-flex flex-wrap gap-2 align-items-end" method="get" action="/ops/day-close/new">
+            <input type="hidden" name="cinemaId" value="@Model.Cinema.Id" />
+            @if (first)
+            {
+                <div>
+                    <label class="form-label" for="dc-first">Ngày bắt đầu</label>
+                    <div class="date-field"><input id="dc-first" type="date" name="date" class="form-control" value="@Model.NextDate.ToString("yyyy-MM-dd")" /><span class="date-display" aria-hidden="true"></span></div>
+                </div>
+            }
+            else
+            {
+                <input type="hidden" name="date" value="@Model.NextDate.ToString("yyyy-MM-dd")" />
+            }
+            <button type="submit" class="btn btn-primary"><i class="bi bi-journal-check" aria-hidden="true"></i>Đối soát ngày này</button>
+        </form>
+        <p class="small text-muted mt-3 mb-0">@(first ? "Rạp chưa chốt ngày nào. Sau ngày đầu tiên, sổ phải chốt lần lượt từng ngày." : "Sổ chốt lần lượt từng ngày, không bỏ cách ngày.")</p>
+    }
+</section>
+<section class="card-ui card-ui-body" aria-labelledby="dc-list">
+    <h2 class="card-ui-title" id="dc-list">Các ngày đã chốt</h2>
+    @if (first)
+    {
+        <partial name="_EmptyState" model="@(new EmptyStateVm { Icon = "bi-journal-check", Title = "Chưa chốt ngày nào", Text = "Các ngày đã chốt của rạp sẽ hiện ở đây." })" />
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table">
+                <caption class="visually-hidden">Các ngày đã chốt gần nhất</caption>
+                <thead><tr><th scope="col">Ngày sổ</th><th scope="col" class="num">Tổng thực nhận</th><th scope="col">Đối soát</th><th scope="col">Người chốt</th><th scope="col" class="col-actions">Thao tác</th></tr></thead>
+                <tbody>
+                    @foreach (var r in Model.Rows)
+                    {
+                        <tr>
+                            <td><span class="cell-main">@Fmt.WeekdayDate(r.Close.BusinessDate)</span><span class="d-block cell-sub num">@Fmt.DateTime(r.Close.PeriodFrom) – @Fmt.DateTime(r.Close.PeriodUntil)</span></td>
+                            <td class="num money">@Fmt.NetMoney(r.ActualTotal)</td>
+                            <td>
+                                @if (r.OffMethods == 0)
+                                {
+                                    <span class="status-badge tone-success">Khớp</span>
+                                }
+                                else
+                                {
+                                    <span class="status-badge tone-warning">Còn lệch</span>
+                                }
+                                @if (r.AdjustmentCount > 0)
+                                {
+                                    <span class="d-block cell-sub">@r.AdjustmentCount điều chỉnh sau chốt</span>
+                                }
+                            </td>
+                            <td>@r.CloserName<span class="d-block cell-sub">@r.ApproverName xác nhận · <span class="num">@Fmt.DateTime(r.Close.ClosedAt)</span></span></td>
+                            <td class="col-actions"><a class="btn btn-ghost btn-sm" href="/ops/day-close/@r.Close.Id"><i class="bi bi-eye" aria-hidden="true"></i>Xem</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
